@@ -49,6 +49,20 @@ def format_selector(choice: str) -> str:
         return f"best[height<={h}]/best"
     return FORMATS["best"]
 
+# Choices that ask for a VIDEO: the best/height tiers and the GIF
+# conversions. Photo (photo/img*), audio, ghfile and gplay choices are
+# NOT video choices — a photo delivery is correct for them, and wrong
+# for a video choice (2026-11-27: reels delivered as cover photos).
+VIDEO_CHOICES = {"best", "720", "480", "1080", "gif", "togif"}
+def is_video_choice(choice: str) -> bool:
+    """True when the user asked for a video (delivering a still image
+    would be wrong). Unknown/empty choices are not video choices."""
+    if not choice:
+        return False
+    if choice in VIDEO_CHOICES:
+        return True
+    return choice.startswith("h") and choice[1:].isdigit()
+
 import re
 _IG_RESERVED = {"p", "reel", "reels", "stories", "explore", "accounts", "tv", "highlights", "direct"}
 def ig_profile_username(url: str):

@@ -22,6 +22,7 @@ import httpx
 
 from .config import (DOWNLOAD_DIR, MAX_FILE_BYTES, COBALT_API_URL,
                      COBALT_API_KEY)
+from .utils import is_video_choice
 
 
 class CobaltError(Exception):
@@ -65,6 +66,18 @@ def _body(url: str, choice: str) -> dict:
         m = re.search(r"(\d{3,4})", choice or "")
         body["videoQuality"] = m.group(1) if m else "max"
     return body
+
+
+def _is_image_file(*names) -> bool:
+    """True when any of the given filenames/URLs ends in a still-image
+    extension (query strings and fragments ignored)."""
+    for name in names:
+        if not name:
+            continue
+        leaf = (urlparse(str(name)).path or "").rsplit("/", 1)[-1]
+        if "." in leaf and leaf.rsplit(".", 1)[-1].lower() in ("jpg", "jpeg", "png", "webp"):
+            return True
+    return False
 
 
 def _safe_name(name: str, fallback: str) -> str:
@@ -130,14 +143,27 @@ def cobalt_download(url: str, choice: str, job_id: str, on_progress=None):
         if audio_choice:
             # Picker + audio: let the yt-dlp / IG-API paths extract audio.
             raise CobaltError("cobalt picker with audio request: fall back")
-        for it in (data.get("picker") or [])[:20]:
-            if it.get("url"):
-                targets.append((it.get("type") or "video", it["url"], None))
+        items = [it for it in (data.get("picker") or [])[:20] if it.get("url")]
+        if is_video_choice(choice):
+            # A video request must never be answered with a still: keep
+            # only video/gif items (a reel's first picker item is often
+            # its cover photo). None left -> fall back to yt-dlp /
+            # IG-API, which either finds the video or fails loudly.
+            items = [it for it in items if (it.get("type") or "video") in ("video", "gif")]
+            if not items:
+                raise CobaltError("cobalt picker returned only photos for a video request")
+        for it in items:
+            targets.append((it.get("type") or "video", it["url"], None))
     elif status in ("tunnel", "redirect"):
         if audio_choice:
             # Audio mode returns the audio file as the main url.
             targets.append(("video", data["url"], data.get("filename")))
         elif data.get("url"):
+            if is_video_choice(choice) and _is_image_file(data.get("filename"), data["url"]):
+                # Cobalt handed back a still image (cover) for a video
+                # request — fall back instead of delivering a photo
+                # as a video.
+                raise CobaltError("cobalt returned a photo for a video request")
             targets.append(("video", data["url"], data.get("filename")))
     if not targets:
         raise CobaltError(f"cobalt returned no file (status={status})")

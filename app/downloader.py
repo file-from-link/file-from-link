@@ -20,7 +20,7 @@ import threading
 import yt_dlp
 from .config import DOWNLOAD_DIR, COOKIES_FILE, IG_COOKIES_FILE, X_COOKIES_FILE, JOB_TIMEOUT, POT_BASE_URL, PROXY, MAX_FILE_BYTES, YT_COOKIES_DIR
 from . import cobalt as _cobalt
-from .utils import format_selector, is_spotify, is_apple_music, classify_url, IMAGE_EXTS, FILE_EXTS
+from .utils import format_selector, is_spotify, is_apple_music, classify_url, IMAGE_EXTS, FILE_EXTS, is_video_choice
 class DownloadError(Exception): pass
 BOT_WALL_MARKERS = ("not a bot", "sign in to confirm", "po token", "potoken", "needs to be reloaded", "requested format is not available")
 _YT_SESSION_COOKIES = {"SID", "__Secure-1PSID", "__Secure-3PSID"}
@@ -243,6 +243,55 @@ def _ig_slide_count(url: str) -> int:
             return 0
     return 0
 
+def _ig_media_info_get(url: str, headers: dict):
+    """GET the IG media-info endpoint, retrying transient statuses
+    (429/500/502/503) up to 3 attempts, sleeping 2s then 5s. Other
+    statuses return immediately; transport errors raise as before.
+    (Instagram rate-limits the server IP — a single 429 must not fail
+    a job that would succeed a few seconds later.)"""
+    import httpx, time as _time
+    r = None
+    for attempt in range(3):
+        r = httpx.get(url, headers=headers, timeout=30, follow_redirects=True)
+        if r.status_code in (429, 500, 502, 503) and attempt < 2:
+            _time.sleep((2, 5)[attempt])
+            continue
+        break
+    return r
+
+
+def _pick_ig_media(item: dict, choice: str) -> list:
+    """Ordered [(kind, url)] slides from an IG media-info item: one entry
+    per slide, preferring each slide's video over its cover image.
+    For a video request the list is video slides first (stable within
+    each group) so the main delivery is a video; when the post has no
+    video at all, raise instead of silently returning the cover photo
+    as the video."""
+    import re as _re
+    _dm = _re.search(r"(\d{3,4})", choice or "")
+    _target = int(_dm.group(1)) if _dm else None
+    def _pick(versions):
+        if _target:
+            under = [v for v in versions if (v.get("height") or 0) <= _target]
+            if under: return max(under, key=lambda v: (v.get("width") or 0) * (v.get("height") or 0))
+            return min(versions, key=lambda v: v.get("height") or 10 ** 9)
+        return max(versions, key=lambda v: (v.get("width") or 0) * (v.get("height") or 0))
+    media = []
+    for s in (item.get("carousel_media") or [item]):
+        if s.get("video_versions"):
+            media.append(("video", _pick(s["video_versions"])["url"]))
+        elif (s.get("image_versions2") or {}).get("candidates"):
+            media.append(("image", _pick(s["image_versions2"]["candidates"])["url"]))
+    if not media:
+        raise DownloadError("no media found in this post")
+    if is_video_choice(choice):
+        vids = [m for m in media if m[0] == "video"]
+        if not vids:
+            raise DownloadError("Instagram returned only a photo for this video — try again later")
+        media = vids + [m for m in media if m[0] != "video"]
+    return media
+
+
 def _ig_api_download(url: str, choice: str, job_id: str, on_progress=None):
     """Photo posts and carousels: yt-dlp's Instagram extractor only sees
     videos ('No video formats found!'), but the media-info API (with the
@@ -258,29 +307,14 @@ def _ig_api_download(url: str, choice: str, job_id: str, on_progress=None):
         if not m: raise DownloadError("could not parse the Instagram link")
         media_id = _shortcode_id(m.group(1))
     headers = {**_UA, "X-IG-App-ID": "936619743392459", **_ig_cookie_header()}
-    r = httpx.get(f"https://i.instagram.com/api/v1/media/{media_id}/info/",
-                  headers=headers, timeout=30, follow_redirects=True)
+    r = _ig_media_info_get(f"https://i.instagram.com/api/v1/media/{media_id}/info/", headers)
     if r.status_code != 200: raise DownloadError(f"Instagram refused the request ({r.status_code})")
     items = r.json().get("items") or []
     if not items: raise DownloadError("post not found (private or deleted?)")
     item = items[0]
     caption = ((item.get("caption") or {}).get("text") or "").strip()
     title = (caption.split("\n")[0][:80] if caption else "") or (item.get("user") or {}).get("username") or "Instagram post"
-    _dm = _re.search(r"(\d{3,4})", choice or "")
-    _target = int(_dm.group(1)) if _dm else None
-    def _pick(versions):
-        if _target:
-            under = [v for v in versions if (v.get("height") or 0) <= _target]
-            if under: return max(under, key=lambda v: (v.get("width") or 0) * (v.get("height") or 0))
-            return min(versions, key=lambda v: v.get("height") or 10 ** 9)
-        return max(versions, key=lambda v: (v.get("width") or 0) * (v.get("height") or 0))
-    media = []
-    for s in (item.get("carousel_media") or [item]):
-        if s.get("video_versions"):
-            media.append(("video", _pick(s["video_versions"])["url"]))
-        elif (s.get("image_versions2") or {}).get("candidates"):
-            media.append(("image", _pick(s["image_versions2"]["candidates"])["url"]))
-    if not media: raise DownloadError("no media found in this post")
+    media = _pick_ig_media(item, choice)
     if choice in ("audiohq", "audio", "audiolow"):
         vids = [u for k, u in media if k == "video"]
         if not vids: raise DownloadError("This post has no video to extract audio from.")
