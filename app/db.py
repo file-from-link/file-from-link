@@ -31,6 +31,15 @@ def init():
           has_video INTEGER DEFAULT 0, duration REAL,
           created REAL, updated REAL,
           PRIMARY KEY (url, fmt))""")
+        # Support inbox (2026-11-27, same design as FontStory): a user
+        # who taps "message to support" is marked pending until their
+        # next text message, which is forwarded to the owner; the
+        # owner's copy is mapped back to the user so the owner's reply
+        # to that message finds its way back.
+        con.execute("""CREATE TABLE IF NOT EXISTS support_pending(
+          user_id INTEGER PRIMARY KEY, created REAL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS support_map(
+          owner_msg_id INTEGER PRIMARY KEY, user_id INTEGER, created REAL)""")
 init()
 def create_job(chat_id, user_id, url, fmt, lang="en", status_message_id=None, status_kind="text"):
     jid = uuid.uuid4().hex[:12]; now = time.time()
@@ -147,3 +156,27 @@ def store_file_cache(url, fmt, file_id, kind, filesize, title, description, has_
 def delete_file_cache(url, fmt):
     with _c() as con:
         con.execute("DELETE FROM file_cache WHERE url=? AND fmt=?", (url, fmt))
+
+# --- support inbox ---------------------------------------------------------
+def set_support_pending(user_id):
+    """Mark the user as awaiting their support message (idempotent)."""
+    with _c() as con:
+        con.execute("INSERT OR IGNORE INTO support_pending (user_id, created) VALUES (?,?)",
+                    (user_id, time.time()))
+def is_support_pending(user_id):
+    with _c() as con:
+        r = con.execute("SELECT 1 FROM support_pending WHERE user_id=?", (user_id,)).fetchone()
+    return bool(r)
+def clear_support_pending(user_id):
+    with _c() as con:
+        con.execute("DELETE FROM support_pending WHERE user_id=?", (user_id,))
+def map_support_message(owner_msg_id, user_id):
+    """Remember which owner-side message belongs to which user, so the
+    owner's reply to it is delivered back to them."""
+    with _c() as con:
+        con.execute("INSERT OR REPLACE INTO support_map (owner_msg_id, user_id, created) VALUES (?,?,?)",
+                    (owner_msg_id, user_id, time.time()))
+def lookup_support_user(owner_msg_id):
+    with _c() as con:
+        r = con.execute("SELECT user_id FROM support_map WHERE owner_msg_id=?", (owner_msg_id,)).fetchone()
+    return r["user_id"] if r else None

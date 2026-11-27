@@ -3,7 +3,7 @@ Language flow: a new user first picks a language with inline glass buttons
 (English / فارسی / Русский / العربية); the choice is stored and EVERY message
 after that — welcome, quality picker, queue position, progress, delivery —
 uses it. Change it anytime with /language."""
-import asyncio, io, logging
+import asyncio, io, logging, re
 import secrets
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, ReplyKeyboardRemove, InputFile, InlineQueryResultsButton
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, InlineQueryHandler, ContextTypes, filters, TypeHandler, ApplicationHandlerStop
@@ -158,6 +158,35 @@ async def probe_markup(lang, url):
 def lang_of(u: Update):
     return db.get_lang(u.effective_user.id)
 
+# --- Support inbox (2026-11-27) -------------------------------------------
+# Same design as FontStory: users message the owner through a persistent
+# reply-keyboard button; the owner answers by replying to the forwarded
+# message in the bot chat. Button labels depend on the user's language,
+# so matching an incoming tap checks every language's variant (robust
+# to a stale keyboard after a language change).
+SUPPORT_BUTTONS = [t(lang, "support_button") for lang in LANGUAGES]
+CANCEL_BUTTONS = [t(lang, "support_cancel") for lang in LANGUAGES]
+def main_keyboard(lang):
+    """Persistent reply keyboard shown to users (never the owner)."""
+    return ReplyKeyboardMarkup([[t(lang, "support_button")]], resize_keyboard=True, is_persistent=True)
+def cancel_keyboard(lang):
+    return ReplyKeyboardMarkup([[t(lang, "support_cancel")]], resize_keyboard=True, is_persistent=True)
+def format_support_message(from_user, text):
+    """The owner's copy: name, handle, numeric id, then the body. The
+    id line is the fallback that lets the owner's reply find its way
+    back even if the support_map row is gone."""
+    name = from_user.first_name or "کاربر"
+    handle = f" (@{from_user.username})" if getattr(from_user, "username", None) else ""
+    body = (text or "")[:3800]
+    return ("📩 پیام پشتیبانی\n\n"
+            f"👤 {name}{handle} — {from_user.id}\n\n"
+            f"{body}\n\n"
+            "— برای پاسخ، روی همین پیام Reply بزن.")
+def parse_user_id(text):
+    """The sender's numeric id from the «👤 … — <id>» line, or None."""
+    m = re.search(r"— (\d+)\n", text or "")
+    return int(m.group(1)) if m else None
+
 async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
     if c.args:
         url = db.take_inline_token(c.args[0])
@@ -178,6 +207,8 @@ async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
         await u.message.reply_text(t(lang, "welcome"),
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(t(lang, "language_button"), callback_data="langmenu"),
                                                 InlineKeyboardButton(t(lang, "settings_button"), callback_data="set:open")]]))
+        if not _is_owner(u):
+            await u.message.reply_text(t(lang, "support_hint"), reply_markup=main_keyboard(lang))
 BC_STATE: dict[int, dict] = {}
 def _admin_markup(lang):
     return InlineKeyboardMarkup([
@@ -418,6 +449,8 @@ async def on_lang_pick(u: Update, c: ContextTypes.DEFAULT_TYPE):
             await _enqueue_direct(q, u.effective_chat.id, u.effective_user.id, url, lang)
     else:
         await q.edit_message_text(t(lang, "language_set") + "\n\n" + t(lang, "welcome"))
+        if not _is_owner(u):
+            await c.bot.send_message(u.effective_chat.id, t(lang, "support_hint"), reply_markup=main_keyboard(lang))
 GH_STATE: dict[int, dict] = {}
 def _gh_error_key(e) -> str:
     msg = str(e).lower()
@@ -491,8 +524,55 @@ async def on_gh_asset(u: Update, c: ContextTypes.DEFAULT_TYPE):
     except QueueFull:
         await st.set_text(lang, "queue_full")
 async def on_message(u: Update, c: ContextTypes.DEFAULT_TYPE, _url=None):
-    urls = [_url] if _url else extract_urls(u.message.text or "")
+    text = u.message.text or ""
     lang = lang_of(u)
+    urls = [_url] if _url else extract_urls(text)
+    # --- Support inbox ---------------------------------------------------
+    # (a) Owner reply to a forwarded support message: the reply text is
+    # delivered to the original user, prefixed in THEIR language. The
+    # map lookup runs first; the numeric id in the message text is the
+    # fallback when the map row is gone. No target found: fall through
+    # to the normal flow. (Group -1 _admin_keyboard runs before this
+    # handler and consumes owner messages while a broadcast/admin
+    # capture is active, so a capture in progress wins.)
+    if _is_owner(u) and u.message.reply_to_message:
+        target = db.lookup_support_user(u.message.reply_to_message.message_id)
+        if target is None:
+            target = parse_user_id(u.message.reply_to_message.text or "")
+        if target is not None and text:
+            target_lang = db.get_lang(target) or "fa"
+            await c.bot.send_message(target, t(target_lang, "support_reply_prefix") + "\n\n" + text)
+            return
+    # (b) Support button tap: mark pending, ask for the message.
+    if text in SUPPORT_BUTTONS:
+        db.set_support_pending(u.effective_user.id)
+        await u.message.reply_text(t(lang or "fa", "support_prompt"), reply_markup=cancel_keyboard(lang or "fa"))
+        return
+    # (c) Cancel tap while pending: drop the draft, back to the main
+    # keyboard. A stray cancel tap with nothing pending is ignored.
+    if text in CANCEL_BUTTONS and db.is_support_pending(u.effective_user.id):
+        db.clear_support_pending(u.effective_user.id)
+        await u.message.reply_text(t(lang or "fa", "support_cancelled"), reply_markup=main_keyboard(lang or "fa"))
+        return
+    # (d) Pending capture: the next text message goes to the owner as
+    # one composed message. A link is a download, not a support
+    # message — pending is cleared and the normal flow continues.
+    if db.is_support_pending(u.effective_user.id):
+        if urls:
+            db.clear_support_pending(u.effective_user.id)
+        else:
+            sent = None
+            try:
+                sent = await c.bot.send_message(OWNER_ID, format_support_message(u.effective_user, text))
+            except Exception:
+                sent = None
+            db.clear_support_pending(u.effective_user.id)
+            if sent is None:
+                await u.message.reply_text(t(lang or "fa", "failed_generic"), reply_markup=main_keyboard(lang or "fa"))
+            else:
+                db.map_support_message(sent.message_id, u.effective_user.id)
+                await u.message.reply_text(t(lang or "fa", "support_sent"), reply_markup=main_keyboard(lang or "fa"))
+            return
     if not urls:
         await u.message.reply_text(t(lang or "en", "no_url")); return
     url = urls[0]
