@@ -555,24 +555,22 @@ async def on_message(u: Update, c: ContextTypes.DEFAULT_TYPE, _url=None):
         await u.message.reply_text(t(lang or "fa", "support_cancelled"), reply_markup=main_keyboard(lang or "fa"))
         return
     # (d) Pending capture: the next text message goes to the owner as
-    # one composed message. A link is a download, not a support
-    # message — pending is cleared and the normal flow continues.
+    # one composed message — including a link. (2026-11-27 fix: a user
+    # must be able to send a link to support, e.g. a link that fails
+    # to download. The old "link = download" exception was the bug.)
     if db.is_support_pending(u.effective_user.id):
-        if urls:
-            db.clear_support_pending(u.effective_user.id)
-        else:
+        sent = None
+        try:
+            sent = await c.bot.send_message(OWNER_ID, format_support_message(u.effective_user, text))
+        except Exception:
             sent = None
-            try:
-                sent = await c.bot.send_message(OWNER_ID, format_support_message(u.effective_user, text))
-            except Exception:
-                sent = None
-            db.clear_support_pending(u.effective_user.id)
-            if sent is None:
-                await u.message.reply_text(t(lang or "fa", "failed_generic"), reply_markup=main_keyboard(lang or "fa"))
-            else:
-                db.map_support_message(sent.message_id, u.effective_user.id)
-                await u.message.reply_text(t(lang or "fa", "support_sent"), reply_markup=main_keyboard(lang or "fa"))
-            return
+        db.clear_support_pending(u.effective_user.id)
+        if sent is None:
+            await u.message.reply_text(t(lang or "fa", "failed_generic"), reply_markup=main_keyboard(lang or "fa"))
+        else:
+            db.map_support_message(sent.message_id, u.effective_user.id)
+            await u.message.reply_text(t(lang or "fa", "support_sent"), reply_markup=main_keyboard(lang or "fa"))
+        return
     if not urls:
         await u.message.reply_text(t(lang or "en", "no_url")); return
     url = urls[0]

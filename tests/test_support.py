@@ -3,7 +3,7 @@ the owner through a persistent reply-keyboard button; the owner answers
 by replying to the forwarded message in the bot chat. Covers the DB
 layer (pending + map), the composed message format and its numeric-id
 fallback, the button lists, the keyboards, and the new i18n keys."""
-import os, sqlite3, sys, tempfile, types
+import asyncio, os, sqlite3, sys, tempfile, types
 from types import SimpleNamespace
 _tmp = tempfile.mkdtemp()
 os.environ["DATABASE_PATH"] = os.path.join(_tmp, "jobs.db")
@@ -72,7 +72,8 @@ sys.modules.setdefault("rq", _fake_rq)
 
 import yt_dlp  # noqa: F401  (app.downloader imports it)
 from app import db
-from app.bot import SUPPORT_BUTTONS, CANCEL_BUTTONS, main_keyboard, cancel_keyboard, format_support_message, parse_user_id
+from app.bot import SUPPORT_BUTTONS, CANCEL_BUTTONS, main_keyboard, cancel_keyboard, format_support_message, parse_user_id, on_message
+from app.config import OWNER_ID
 from app.i18n import LANGUAGES, STRINGS, t
 
 NEW_KEYS = ("support_button", "support_prompt", "support_cancel", "support_sent",
@@ -178,3 +179,70 @@ def test_keyboards_carry_the_right_label():
     ck = cancel_keyboard("en")
     assert ck.keyboard == [[t("en", "support_cancel")]], ck.keyboard
     assert ck.resize_keyboard is True and ck.is_persistent is True
+
+
+class _FakeMessage:
+    """Minimal stand-in for a telegram Message: only what on_message
+    touches (text, reply_to_message, reply_text)."""
+
+    def __init__(self, text):
+        self.text = text
+        self.reply_to_message = None
+        self.replies = []
+        self.chat = SimpleNamespace(type="private")
+
+    async def reply_text(self, text, reply_markup=None):
+        self.replies.append(text)
+        return SimpleNamespace(message_id=1)
+
+
+class _FakeBot:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text):
+        self.sent.append((chat_id, text))
+        return SimpleNamespace(message_id=777)
+
+
+def _make_update(user_id, text):
+    msg = _FakeMessage(text)
+    return SimpleNamespace(
+        message=msg,
+        effective_user=SimpleNamespace(id=user_id, first_name="Ali", username="ali"),
+        effective_chat=SimpleNamespace(id=user_id),
+        effective_message=msg,
+    )
+
+
+def test_pending_link_goes_to_support():
+    """2026-11-27 bugfix: a link sent while awaiting support must be
+    forwarded to the owner, not mistaken for a download."""
+    _reset()
+    user_id = 111
+    db.set_support_pending(user_id)
+    bot = _FakeBot()
+    update = _make_update(user_id, "سلام، این لینک دانلود نمیشه https://youtu.be/dQw4w9WgXcQ")
+    asyncio.run(on_message(update, SimpleNamespace(bot=bot)))
+    assert len(bot.sent) == 1, bot.sent
+    chat_id, body = bot.sent[0]
+    assert chat_id == OWNER_ID
+    assert "https://youtu.be/dQw4w9WgXcQ" in body
+    assert "👤 Ali (@ali) — 111" in body
+    assert not db.is_support_pending(user_id)
+    assert db.lookup_support_user(777) == user_id
+    assert t("fa", "support_sent") in update.message.replies
+    assert db.stats()["jobs"] == 0  # no download was queued
+
+
+def test_pending_link_only_goes_to_support():
+    _reset()
+    user_id = 222
+    db.set_support_pending(user_id)
+    bot = _FakeBot()
+    update = _make_update(user_id, "https://x.com/some/status/123")
+    asyncio.run(on_message(update, SimpleNamespace(bot=bot)))
+    assert len(bot.sent) == 1, bot.sent
+    assert "https://x.com/some/status/123" in bot.sent[0][1]
+    assert not db.is_support_pending(user_id)
+    assert db.stats()["jobs"] == 0
