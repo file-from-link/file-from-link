@@ -1,8 +1,11 @@
 """Support inbox (2026-11-27, same design as FontStory): users message
 the owner through a persistent reply-keyboard button; the owner answers
-by replying to the forwarded message in the bot chat. Covers the DB
-layer (pending + map), the composed message format and its numeric-id
-fallback, the button lists, the keyboards, and the new i18n keys."""
+by replying to the forwarded message in the bot chat. Since 2026-11-29
+the message is held as a draft and shown back for confirmation before
+anything reaches the owner. Covers the DB layer (pending + draft +
+map), the composed message format and its numeric-id fallback, the
+button lists, the keyboards, the confirm/cancel callback flow, and the
+new i18n keys."""
 import asyncio, os, sqlite3, sys, tempfile, types
 from types import SimpleNamespace
 _tmp = tempfile.mkdtemp()
@@ -72,18 +75,20 @@ sys.modules.setdefault("rq", _fake_rq)
 
 import yt_dlp  # noqa: F401  (app.downloader imports it)
 from app import db
-from app.bot import SUPPORT_BUTTONS, CANCEL_BUTTONS, main_keyboard, cancel_keyboard, format_support_message, parse_user_id, on_message
+from app.bot import SUPPORT_BUTTONS, CANCEL_BUTTONS, main_keyboard, cancel_keyboard, format_support_message, parse_user_id, on_message, on_support_confirm
 from app.config import OWNER_ID
 from app.i18n import LANGUAGES, STRINGS, t
 
 NEW_KEYS = ("support_button", "support_prompt", "support_cancel", "support_sent",
-            "support_cancelled", "support_reply_prefix", "support_hint")
+            "support_cancelled", "support_reply_prefix", "support_hint",
+            "support_confirm", "support_confirm_send")
 USER = SimpleNamespace(first_name="Reza", username="rezashakeri", id=7688899559)
 
 
 def _reset():
     con = sqlite3.connect(os.environ["DATABASE_PATH"])
     con.execute("DELETE FROM support_pending")
+    con.execute("DELETE FROM support_draft")
     con.execute("DELETE FROM support_map")
     con.commit(); con.close()
 
@@ -113,6 +118,25 @@ def test_pending_is_per_user():
     db.set_support_pending(111)
     assert db.is_support_pending(111)
     assert not db.is_support_pending(222)
+
+
+def test_support_draft_table_exists():
+    cols = [r[1] for r in sqlite3.connect(os.environ["DATABASE_PATH"]).execute("PRAGMA table_info(support_draft)")]
+    assert cols == ["user_id", "text", "created"], cols
+
+
+def test_draft_set_get_clear():
+    _reset()
+    assert db.get_support_draft(111) is None
+    db.set_support_draft(111, "hello")
+    assert db.get_support_draft(111) == "hello"
+    db.set_support_draft(111, "replaced")  # upsert replaces the draft
+    assert db.get_support_draft(111) == "replaced"
+    assert db.get_support_draft(222) is None  # per user
+    db.clear_support_draft(111)
+    assert db.get_support_draft(111) is None
+    db.clear_support_draft(111)  # clearing twice is harmless
+    assert db.get_support_draft(111) is None
 
 
 def test_map_store_lookup():
@@ -183,17 +207,55 @@ def test_keyboards_carry_the_right_label():
 
 class _FakeMessage:
     """Minimal stand-in for a telegram Message: only what on_message
-    touches (text, reply_to_message, reply_text)."""
+    and on_support_confirm touch (text, reply_to_message, reply_text,
+    edit_message_text)."""
 
     def __init__(self, text):
         self.text = text
         self.reply_to_message = None
         self.replies = []
+        self.markups = []
+        self.edits = []
         self.chat = SimpleNamespace(type="private")
 
     async def reply_text(self, text, reply_markup=None):
         self.replies.append(text)
+        self.markups.append(reply_markup)
         return SimpleNamespace(message_id=1)
+
+    async def edit_message_text(self, text, reply_markup=None):
+        self.edits.append(text)
+        return SimpleNamespace(message_id=1)
+
+
+class _FakeCallbackQuery:
+    """Minimal stand-in for a telegram CallbackQuery: data, from_user,
+    message, answer(), edit_message_text()."""
+
+    def __init__(self, data, user_id, message):
+        self.data = data
+        self.from_user = SimpleNamespace(id=user_id, first_name="Ali", username="ali")
+        self.message = message
+        self.answered = False
+        self.edits = []
+
+    async def answer(self, *a, **k):
+        self.answered = True
+
+    async def edit_message_text(self, text, reply_markup=None):
+        self.edits.append(text)
+        return SimpleNamespace(message_id=1)
+
+
+def _make_callback_update(user_id, data, message):
+    q = _FakeCallbackQuery(data, user_id, message)
+    return SimpleNamespace(
+        callback_query=q,
+        effective_user=SimpleNamespace(id=user_id, first_name="Ali", username="ali"),
+        effective_chat=SimpleNamespace(id=user_id),
+        effective_message=message,
+        message=message,
+    )
 
 
 class _FakeBot:
@@ -216,33 +278,149 @@ def _make_update(user_id, text):
 
 
 def test_pending_link_goes_to_support():
-    """2026-11-27 bugfix: a link sent while awaiting support must be
-    forwarded to the owner, not mistaken for a download."""
+    """2026-11-29: a link sent while awaiting support is now held as
+    a draft for confirmation — nothing reaches the owner yet."""
     _reset()
     user_id = 111
     db.set_support_pending(user_id)
     bot = _FakeBot()
     update = _make_update(user_id, "سلام، این لینک دانلود نمیشه https://youtu.be/dQw4w9WgXcQ")
     asyncio.run(on_message(update, SimpleNamespace(bot=bot)))
-    assert len(bot.sent) == 1, bot.sent
-    chat_id, body = bot.sent[0]
-    assert chat_id == OWNER_ID
-    assert "https://youtu.be/dQw4w9WgXcQ" in body
-    assert "👤 Ali (@ali) — 111" in body
-    assert not db.is_support_pending(user_id)
-    assert db.lookup_support_user(777) == user_id
-    assert t("fa", "support_sent") in update.message.replies
+    assert bot.sent == []  # nothing forwarded yet
+    assert db.get_support_draft(user_id) == "سلام، این لینک دانلود نمیشه https://youtu.be/dQw4w9WgXcQ"
+    assert db.is_support_pending(user_id)  # still pending until confirm/cancel
+    assert "https://youtu.be/dQw4w9WgXcQ" in update.message.replies[-1]
+    markup = update.message.markups[-1]
+    rows = markup.inline_keyboard
+    assert len(rows) == 1 and len(rows[0]) == 2, rows
+    assert rows[0][0].callback_data == "support:send"
+    assert rows[0][1].callback_data == "support:cancel"
     assert db.stats()["jobs"] == 0  # no download was queued
 
 
 def test_pending_link_only_goes_to_support():
+    """Link-only message while pending: same draft + confirmation."""
     _reset()
     user_id = 222
     db.set_support_pending(user_id)
     bot = _FakeBot()
     update = _make_update(user_id, "https://x.com/some/status/123")
     asyncio.run(on_message(update, SimpleNamespace(bot=bot)))
-    assert len(bot.sent) == 1, bot.sent
-    assert "https://x.com/some/status/123" in bot.sent[0][1]
-    assert not db.is_support_pending(user_id)
+    assert bot.sent == []
+    assert db.get_support_draft(user_id) == "https://x.com/some/status/123"
+    assert "https://x.com/some/status/123" in update.message.replies[-1]
     assert db.stats()["jobs"] == 0
+
+
+def _draft_via_message(user_id, text, bot=None):
+    """Pending user sends a message; returns the update (draft stored,
+    confirmation shown, owner still untouched)."""
+    db.set_support_pending(user_id)
+    bot = bot if bot is not None else _FakeBot()
+    update = _make_update(user_id, text)
+    asyncio.run(on_message(update, SimpleNamespace(bot=bot)))
+    assert bot.sent == []
+    assert db.get_support_draft(user_id) == text
+    return update, bot
+
+
+def test_confirm_sends_to_owner():
+    _reset()
+    user_id = 111
+    update, bot = _draft_via_message(user_id, "سلام، لینک خرابه https://youtu.be/dQw4w9WgXcQ")
+    cb = _make_callback_update(user_id, "support:send", update.message)
+    asyncio.run(on_support_confirm(cb, SimpleNamespace(bot=bot)))
+    assert len(bot.sent) == 1, bot.sent
+    chat_id, body = bot.sent[0]
+    assert chat_id == OWNER_ID
+    assert "https://youtu.be/dQw4w9WgXcQ" in body
+    assert "👤 Ali (@ali) — 111" in body
+    assert db.get_support_draft(user_id) is None
+    assert not db.is_support_pending(user_id)
+    assert db.lookup_support_user(777) == user_id
+    assert cb.callback_query.answered
+    assert t("fa", "support_sent") in cb.callback_query.edits
+    assert t("fa", "support_sent") in update.message.replies
+    assert update.message.markups[-1].keyboard == [[t("fa", "support_button")]]
+
+
+def test_cancel_discards_draft():
+    _reset()
+    user_id = 111
+    update, bot = _draft_via_message(user_id, "اشتباهی فرستادم")
+    cb = _make_callback_update(user_id, "support:cancel", update.message)
+    asyncio.run(on_support_confirm(cb, SimpleNamespace(bot=bot)))
+    assert bot.sent == []
+    assert db.get_support_draft(user_id) is None
+    assert not db.is_support_pending(user_id)
+    assert cb.callback_query.answered
+    assert t("fa", "support_cancelled") in cb.callback_query.edits
+    assert t("fa", "support_cancelled") in update.message.replies
+    assert update.message.markups[-1].keyboard == [[t("fa", "support_button")]]
+
+
+def test_confirm_without_draft_sends_nothing():
+    _reset()
+    bot = _FakeBot()
+    msg = _FakeMessage("old confirmation")
+    cb = _make_callback_update(111, "support:send", msg)
+    asyncio.run(on_support_confirm(cb, SimpleNamespace(bot=bot)))
+    assert bot.sent == []
+    assert cb.callback_query.answered
+    assert t("fa", "support_cancelled") in cb.callback_query.edits
+
+
+def test_double_confirm_sends_once():
+    _reset()
+    user_id = 111
+    update, bot = _draft_via_message(user_id, "یک پیام")
+    cb1 = _make_callback_update(user_id, "support:send", update.message)
+    asyncio.run(on_support_confirm(cb1, SimpleNamespace(bot=bot)))
+    cb2 = _make_callback_update(user_id, "support:send", update.message)
+    asyncio.run(on_support_confirm(cb2, SimpleNamespace(bot=bot)))
+    assert len(bot.sent) == 1, bot.sent
+
+
+def test_new_message_replaces_draft():
+    _reset()
+    user_id = 111
+    bot = _FakeBot()
+    u1 = _make_update(user_id, "متن اول اشتباه")
+    db.set_support_pending(user_id)
+    asyncio.run(on_message(u1, SimpleNamespace(bot=bot)))
+    assert db.get_support_draft(user_id) == "متن اول اشتباه"
+    u2 = _make_update(user_id, "متن دوم درست")
+    asyncio.run(on_message(u2, SimpleNamespace(bot=bot)))
+    assert db.get_support_draft(user_id) == "متن دوم درست"
+    assert bot.sent == []
+    assert "متن دوم درست" in u2.message.replies[-1]
+    cb = _make_callback_update(user_id, "support:send", u2.message)
+    asyncio.run(on_support_confirm(cb, SimpleNamespace(bot=bot)))
+    assert len(bot.sent) == 1, bot.sent
+    assert "متن دوم درست" in bot.sent[0][1]
+    assert "متن اول اشتباه" not in bot.sent[0][1]
+
+
+def test_support_button_clears_draft():
+    _reset()
+    user_id = 111
+    db.set_support_pending(user_id)
+    db.set_support_draft(user_id, "پیش‌نویس قدیمی")
+    update = _make_update(user_id, t("fa", "support_button"))
+    asyncio.run(on_message(update, SimpleNamespace(bot=SimpleNamespace())))
+    assert db.get_support_draft(user_id) is None
+    assert db.is_support_pending(user_id)
+    assert t("fa", "support_prompt") in update.message.replies
+
+
+def test_reply_keyboard_cancel_clears_draft():
+    _reset()
+    user_id = 111
+    db.set_support_pending(user_id)
+    db.set_support_draft(user_id, "پیش‌نویس")
+    update = _make_update(user_id, t("fa", "support_cancel"))
+    asyncio.run(on_message(update, SimpleNamespace(bot=SimpleNamespace())))
+    assert db.get_support_draft(user_id) is None
+    assert not db.is_support_pending(user_id)
+    assert t("fa", "support_cancelled") in update.message.replies
+    assert update.message.markups[-1].keyboard == [[t("fa", "support_button")]]

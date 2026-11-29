@@ -543,33 +543,34 @@ async def on_message(u: Update, c: ContextTypes.DEFAULT_TYPE, _url=None):
             target_lang = db.get_lang(target) or "fa"
             await c.bot.send_message(target, t(target_lang, "support_reply_prefix") + "\n\n" + text)
             return
-    # (b) Support button tap: mark pending, ask for the message.
+    # (b) Support button tap: mark pending, ask for the message. A
+    # tap while a draft awaits starts over (the old draft is dropped).
     if text in SUPPORT_BUTTONS:
+        db.clear_support_draft(u.effective_user.id)
         db.set_support_pending(u.effective_user.id)
         await u.message.reply_text(t(lang or "fa", "support_prompt"), reply_markup=cancel_keyboard(lang or "fa"))
         return
     # (c) Cancel tap while pending: drop the draft, back to the main
     # keyboard. A stray cancel tap with nothing pending is ignored.
     if text in CANCEL_BUTTONS and db.is_support_pending(u.effective_user.id):
+        db.clear_support_draft(u.effective_user.id)
         db.clear_support_pending(u.effective_user.id)
         await u.message.reply_text(t(lang or "fa", "support_cancelled"), reply_markup=main_keyboard(lang or "fa"))
         return
-    # (d) Pending capture: the next text message goes to the owner as
-    # one composed message — including a link. (2026-11-27 fix: a user
-    # must be able to send a link to support, e.g. a link that fails
-    # to download. The old "link = download" exception was the bug.)
+    # (d) Pending capture: the next text message is stored as a draft
+    # and shown back for confirmation — it is NOT forwarded yet.
+    # (2026-11-29: an accidental tap plus a stray link used to reach
+    # the owner immediately; now nothing reaches the owner without an
+    # explicit confirm.) Pending stays set while the draft awaits, so
+    # another message simply replaces the draft with a fresh
+    # confirmation. The cancel reply-keyboard stays active meanwhile.
     if db.is_support_pending(u.effective_user.id):
-        sent = None
-        try:
-            sent = await c.bot.send_message(OWNER_ID, format_support_message(u.effective_user, text))
-        except Exception:
-            sent = None
-        db.clear_support_pending(u.effective_user.id)
-        if sent is None:
-            await u.message.reply_text(t(lang or "fa", "failed_generic"), reply_markup=main_keyboard(lang or "fa"))
-        else:
-            db.map_support_message(sent.message_id, u.effective_user.id)
-            await u.message.reply_text(t(lang or "fa", "support_sent"), reply_markup=main_keyboard(lang or "fa"))
+        db.set_support_draft(u.effective_user.id, text)
+        preview = text if len(text) <= 1000 else text[:1000] + "…"
+        markup = InlineKeyboardMarkup([[
+            InlineKeyboardButton(t(lang or "fa", "support_confirm_send"), callback_data="support:send"),
+            InlineKeyboardButton(t(lang or "fa", "support_cancel"), callback_data="support:cancel")]])
+        await u.message.reply_text(t(lang or "fa", "support_confirm", text=preview), reply_markup=markup)
         return
     if not urls:
         await u.message.reply_text(t(lang or "en", "no_url")); return
@@ -617,6 +618,51 @@ async def on_message(u: Update, c: ContextTypes.DEFAULT_TYPE, _url=None):
     if markup is None:
         await _direct_message(u, url, lang, "best"); return
     await msg.edit_text(t(lang, "quality_question", url=url), reply_markup=markup)
+async def on_support_confirm(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    """Confirm / cancel a pending support draft (inline buttons on the
+    confirmation message). Confirm forwards the FULL draft text to the
+    owner exactly once; cancel discards it. Every edit/reply is
+    guarded so a stale message never crashes the handler or blocks
+    the state cleanup."""
+    q = u.callback_query
+    try: await q.answer()
+    except Exception: pass
+    user = q.from_user or u.effective_user
+    lang = lang_of(u) or "fa"
+    action = (q.data or "").split(":", 1)[1] if ":" in (q.data or "") else ""
+    if action == "send":
+        draft = db.get_support_draft(user.id)
+        if draft is None:
+            # Restart, already handled, or double-tap: nothing to
+            # forward (never forward twice).
+            try: await q.edit_message_text(t(lang, "support_cancelled"))
+            except Exception: pass
+            return
+        sent = None
+        try:
+            sent = await c.bot.send_message(OWNER_ID, format_support_message(user, draft))
+        except Exception:
+            sent = None
+        db.clear_support_draft(user.id)
+        db.clear_support_pending(user.id)
+        if sent is None:
+            try: await q.edit_message_text(t(lang, "failed_generic"))
+            except Exception: pass
+            try: await q.message.reply_text(t(lang, "failed_generic"), reply_markup=main_keyboard(lang))
+            except Exception: pass
+        else:
+            db.map_support_message(sent.message_id, user.id)
+            try: await q.edit_message_text(t(lang, "support_sent"))
+            except Exception: pass
+            try: await q.message.reply_text(t(lang, "support_sent"), reply_markup=main_keyboard(lang))
+            except Exception: pass
+    elif action == "cancel":
+        db.clear_support_draft(user.id)
+        db.clear_support_pending(user.id)
+        try: await q.edit_message_text(t(lang, "support_cancelled"))
+        except Exception: pass
+        try: await q.message.reply_text(t(lang, "support_cancelled"), reply_markup=main_keyboard(lang))
+        except Exception: pass
 async def on_pick(u: Update, c: ContextTypes.DEFAULT_TYPE):
     q = u.callback_query; await q.answer()
     lang = lang_of(u) or "en"
@@ -728,6 +774,7 @@ def main():
     app.add_handler(CallbackQueryHandler(on_gh_release, pattern=r"^gh:rel:"))
     app.add_handler(CallbackQueryHandler(on_gh_asset, pattern=r"^gh:asset:"))
     app.add_handler(CallbackQueryHandler(on_togif, pattern=r"^togif:"))
+    app.add_handler(CallbackQueryHandler(on_support_confirm, pattern=r"^support:(send|cancel)$"))
     app.add_handler(InlineQueryHandler(on_inline_query))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
     app.run_polling(drop_pending_updates=False, timeout=30, bootstrap_retries=-1)  # False: never eat user messages across a restart (2026-10-22: the owner's /stats sent during a stall were silently discarded by True)

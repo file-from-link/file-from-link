@@ -40,6 +40,12 @@ def init():
           user_id INTEGER PRIMARY KEY, created REAL)""")
         con.execute("""CREATE TABLE IF NOT EXISTS support_map(
           owner_msg_id INTEGER PRIMARY KEY, user_id INTEGER, created REAL)""")
+        # Support draft (2026-11-29): the user's message is held for
+        # confirmation before it is forwarded to the owner, so an
+        # accidental tap on the support button plus a stray link never
+        # reaches the owner without an explicit confirm.
+        con.execute("""CREATE TABLE IF NOT EXISTS support_draft(
+          user_id INTEGER PRIMARY KEY, text TEXT NOT NULL, created REAL)""")
 init()
 def create_job(chat_id, user_id, url, fmt, lang="en", status_message_id=None, status_kind="text"):
     jid = uuid.uuid4().hex[:12]; now = time.time()
@@ -180,3 +186,16 @@ def lookup_support_user(owner_msg_id):
     with _c() as con:
         r = con.execute("SELECT user_id FROM support_map WHERE owner_msg_id=?", (owner_msg_id,)).fetchone()
     return r["user_id"] if r else None
+def set_support_draft(user_id, text):
+    """Store (or replace) the user's unconfirmed support message."""
+    with _c() as con:
+        con.execute("INSERT OR REPLACE INTO support_draft (user_id, text, created) VALUES (?,?,?)",
+                    (user_id, text, time.time()))
+def get_support_draft(user_id):
+    """The user's unconfirmed support message, or None."""
+    with _c() as con:
+        r = con.execute("SELECT text FROM support_draft WHERE user_id=?", (user_id,)).fetchone()
+    return r["text"] if r else None
+def clear_support_draft(user_id):
+    with _c() as con:
+        con.execute("DELETE FROM support_draft WHERE user_id=?", (user_id,))
