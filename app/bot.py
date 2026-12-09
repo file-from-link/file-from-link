@@ -166,9 +166,10 @@ def lang_of(u: Update):
 # to a stale keyboard after a language change).
 SUPPORT_BUTTONS = [t(lang, "support_button") for lang in LANGUAGES]
 CANCEL_BUTTONS = [t(lang, "support_cancel") for lang in LANGUAGES]
+DONATE_BUTTONS = [t(lang, "donate_button") for lang in LANGUAGES]
 def main_keyboard(lang):
     """Persistent reply keyboard shown to users (never the owner)."""
-    return ReplyKeyboardMarkup([[t(lang, "support_button")]], resize_keyboard=True, is_persistent=True)
+    return ReplyKeyboardMarkup([[t(lang, "support_button"), t(lang, "donate_button")]], resize_keyboard=True, is_persistent=True)
 def cancel_keyboard(lang):
     return ReplyKeyboardMarkup([[t(lang, "support_cancel")]], resize_keyboard=True, is_persistent=True)
 def format_support_message(from_user, text):
@@ -209,6 +210,9 @@ async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
                                                 InlineKeyboardButton(t(lang, "settings_button"), callback_data="set:open")]]))
         if not _is_owner(u):
             await u.message.reply_text(t(lang, "support_hint"), reply_markup=main_keyboard(lang))
+async def donate_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    lang = lang_of(u)
+    await u.message.reply_text(t(lang or "fa", "donate_text"), reply_markup=main_keyboard(lang or "fa"), parse_mode="HTML")
 BC_STATE: dict[int, dict] = {}
 def _admin_markup(lang):
     return InlineKeyboardMarkup([
@@ -550,6 +554,13 @@ async def on_message(u: Update, c: ContextTypes.DEFAULT_TYPE, _url=None):
         db.set_support_pending(u.effective_user.id)
         await u.message.reply_text(t(lang or "fa", "support_prompt"), reply_markup=cancel_keyboard(lang or "fa"))
         return
+    # (b2) Donate button tap: show the donation addresses (tap an
+    # address to copy it). No state change — the user just reads.
+    # Placed before the pending-support capture below so the tap is
+    # never swallowed as a support draft.
+    if text in DONATE_BUTTONS:
+        await u.message.reply_text(t(lang or "fa", "donate_text"), reply_markup=main_keyboard(lang or "fa"), parse_mode="HTML")
+        return
     # (c) Cancel tap while pending: drop the draft, back to the main
     # keyboard. A stray cancel tap with nothing pending is ignored.
     if text in CANCEL_BUTTONS and db.is_support_pending(u.effective_user.id):
@@ -761,6 +772,7 @@ def main():
     app = builder.get_updates_request(gu_req).post_init(_post_init).build()
     app.add_error_handler(_error_handler)
     app.add_handler(CommandHandler("start", start)); app.add_handler(CommandHandler("help", start))
+    app.add_handler(CommandHandler("donate", donate_cmd))
     app.add_handler(CommandHandler("language", language_cmd))
     app.add_handler(CommandHandler("settings", settings_cmd))
     app.add_handler(CallbackQueryHandler(on_settings, pattern=r"^set:"))

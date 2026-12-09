@@ -82,6 +82,8 @@ STRINGS = {
     "support_sent": "✅ Your message reached support — we will reply soon.",
     "support_cancelled": "OK, your message was not sent.",
     "support_reply_prefix": "💬 Support reply:",
+    "donate_button": "💙 Support",
+    "donate_text": "💙 Support File From Link\n\nIf this bot helps you, you can support it voluntarily \u2014 everything stays free, no pressure. Tap an address to copy it:\n\nTON\n<code>UQBF_lHUaChxVW1ALJOXAAxTezTh0wdnDpPPfYeHxghbaHir</code>\n\nEthereum &amp; EVM networks (Ethereum, BNB Smart Chain, Base, Arbitrum, Optimism, Polygon, Avalanche, Monad, Hyperliquid, Arc, Robinhood)\n<code>0x07b52D276215E77962F3C994B1C5c5E829D88231</code>\n\nSolana (SOL)\n<code>DcKQymDJstLBWZjLNrdFibtmGgax4YkJM52pmM2Si42G</code>\n\nBitcoin (BTC)\n<code>bc1plw30ju7p042yevgrdrjf27apskfpyczmf2g743u7e53wgurk4xhsjwczk3</code>\n\nLitecoin (LTC)\n<code>ltc1pq3gp6fsf7v4spph3dkz8jlml0cvw2g4l699qwzvsxkqmh4twm0lqc8yszu</code>\n\nBitcoin Cash (BCH)\n<code>qp09n7y2564urmc6ucrf80hvr8gv668gwckp0xxuq7</code>\n\nDogecoin (DOGE)\n<code>DBnhm3h44wDZCpMvBHULbwG87iMi2uf7gt</code>\n\nTron (TRX)\n<code>TGn5EoNHrLDdG57VvxH99V9HX6iQesbQac</code>\n\nBank Card (Iran) \u2014 Reza Shakeri\n<code>6219 8618 0808 5970</code>",
   },
   "fa": {
     "choose_language": "🌐 زبان خود را انتخاب کنید:\nEnglish · فارسی · Русский · العربية · 中文",
@@ -154,6 +156,8 @@ STRINGS = {
     "support_sent": "✅ پیامت به پشتیبانی رسید — به‌زودی جواب می‌دیم.",
     "support_cancelled": "باشه، پیامت ارسال نشد.",
     "support_reply_prefix": "💬 پاسخ پشتیبانی:",
+    "donate_button": "💙 حمایت",
+    "donate_text": "💙 حمایت از File From Link\n\nاگه این ربات به دردت می‌خوره، می‌تونی داوطلبانه حمایتش کنی \u2014 همه‌چیز رایگان می‌مونه، هیچ اجباری نیست. روی هر آدرس بزن تا کپی بشه:\n\nTON\n<code>UQBF_lHUaChxVW1ALJOXAAxTezTh0wdnDpPPfYeHxghbaHir</code>\n\nEthereum &amp; EVM networks (Ethereum, BNB Smart Chain, Base, Arbitrum, Optimism, Polygon, Avalanche, Monad, Hyperliquid, Arc, Robinhood)\n<code>0x07b52D276215E77962F3C994B1C5c5E829D88231</code>\n\nSolana (SOL)\n<code>DcKQymDJstLBWZjLNrdFibtmGgax4YkJM52pmM2Si42G</code>\n\nBitcoin (BTC)\n<code>bc1plw30ju7p042yevgrdrjf27apskfpyczmf2g743u7e53wgurk4xhsjwczk3</code>\n\nLitecoin (LTC)\n<code>ltc1pq3gp6fsf7v4spph3dkz8jlml0cvw2g4l699qwzvsxkqmh4twm0lqc8yszu</code>\n\nBitcoin Cash (BCH)\n<code>qp09n7y2564urmc6ucrf80hvr8gv668gwckp0xxuq7</code>\n\nDogecoin (DOGE)\n<code>DBnhm3h44wDZCpMvBHULbwG87iMi2uf7gt</code>\n\nTron (TRX)\n<code>TGn5EoNHrLDdG57VvxH99V9HX6iQesbQac</code>\n\nBank Card (Iran) \u2014 Reza Shakeri\n<code>6219 8618 0808 5970</code>",
   },
   "ru": {
     "choose_language": "🌐 Выберите язык:\nEnglish · فارسی · Русский · العربية · 中文",
@@ -226,6 +230,8 @@ STRINGS = {
     "support_sent": "✅ Ваше сообщение дошло до поддержки — скоро ответим.",
     "support_cancelled": "Хорошо, сообщение не отправлено.",
     "support_reply_prefix": "💬 Ответ поддержки:",
+    "donate_button": "💙 Поддержать",
+    "donate_text": "💙 Поддержать File From Link\n\nЕсли этот бот вам помогает, вы можете добровольно поддержать его \u2014 всё остаётся бесплатным. Нажмите на адрес, чтобы скопировать его:\n\nTON\n<code>UQBF_lHUaChxVW1ALJOXAAxTezTh0wdnDpPPfYeHxghbaHir</code>\n\nEthereum &amp; EVM networks (Ethereum, BNB Smart Chain, Base, Arbitrum, Optimism, Polygon, Avalanche, Monad, Hyperliquid, Arc, Robinhood)\n<code>0x07b52D276215E77962F3C994B1C5c5E829D88231</code>\n\nSolana (SOL)\n<code>DcKQymDJstLBWZjLNrdFibtmGgax4YkJM52pmM2Si42G</code>\n\nBitcoin (BTC)\n<code>bc1plw30ju7p042yevgrdrjf27apskfpyczmf2g743u7e53wgurk4xhsjwczk3</code>\n\nLitecoin (LTC)\n<code>ltc1pq3gp6fsf7v4spph3dkz8jlml0cvw2g4l699qwzvsxkqmh4twm0lqc8yszu</code>\n\nBitcoin Cash (BCH)\n<code>qp09n7y2564urmc6ucrf80hvr8gv668gwckp0xxuq7</code>\n\nDogecoin (DOGE)\n<code>DBnhm3h44wDZCpMvBHULbwG87iMi2uf7gt</code>\n\nTron (TRX)\n<code>TGn5EoNHrLDdG57VvxH99V9HX6iQesbQac</code>\n\nBank Card (Iran) \u2014 Reza Shakeri\n<code>6219 8618 0808 5970</code>",
   },
   "ar": {
     "choose_language": "🌐 اختر لغتك:\nEnglish · فارسی · Русский · العربية · 中文",
@@ -298,6 +304,8 @@ STRINGS = {
     "support_sent": "✅ وصلت رسالتك إلى الدعم — سنرد عليك قريباً.",
     "support_cancelled": "حسناً، لم تُرسل رسالتك.",
     "support_reply_prefix": "💬 رد الدعم:",
+    "donate_button": "💙 ادعمني",
+    "donate_text": "💙 ادعم File From Link\n\nإذا كان هذا البوت مفيداً لك، يمكنك دعمه طوعاً \u2014 كل شيء يبقى مجانياً. اضغط على أي عنوان لنسخه:\n\nTON\n<code>UQBF_lHUaChxVW1ALJOXAAxTezTh0wdnDpPPfYeHxghbaHir</code>\n\nEthereum &amp; EVM networks (Ethereum, BNB Smart Chain, Base, Arbitrum, Optimism, Polygon, Avalanche, Monad, Hyperliquid, Arc, Robinhood)\n<code>0x07b52D276215E77962F3C994B1C5c5E829D88231</code>\n\nSolana (SOL)\n<code>DcKQymDJstLBWZjLNrdFibtmGgax4YkJM52pmM2Si42G</code>\n\nBitcoin (BTC)\n<code>bc1plw30ju7p042yevgrdrjf27apskfpyczmf2g743u7e53wgurk4xhsjwczk3</code>\n\nLitecoin (LTC)\n<code>ltc1pq3gp6fsf7v4spph3dkz8jlml0cvw2g4l699qwzvsxkqmh4twm0lqc8yszu</code>\n\nBitcoin Cash (BCH)\n<code>qp09n7y2564urmc6ucrf80hvr8gv668gwckp0xxuq7</code>\n\nDogecoin (DOGE)\n<code>DBnhm3h44wDZCpMvBHULbwG87iMi2uf7gt</code>\n\nTron (TRX)\n<code>TGn5EoNHrLDdG57VvxH99V9HX6iQesbQac</code>\n\nBank Card (Iran) \u2014 Reza Shakeri\n<code>6219 8618 0808 5970</code>",
   },
   "zh": {
     "choose_language": "🌐 请选择您的语言：\nEnglish · فارسی · Русский · العربية · 中文",
@@ -370,6 +378,8 @@ STRINGS = {
     "support_sent": "✅ 您的消息已送达客服——我们会尽快回复。",
     "support_cancelled": "好的，您的消息未发送。",
     "support_reply_prefix": "💬 客服回复：",
+    "donate_button": "💙 支持我",
+    "donate_text": "💙 支持 File From Link\n\n如果这个机器人对你有帮助，你可以自愿支持它\u2014\u2014一切保持免费。点击地址即可复制：\n\nTON\n<code>UQBF_lHUaChxVW1ALJOXAAxTezTh0wdnDpPPfYeHxghbaHir</code>\n\nEthereum &amp; EVM networks (Ethereum, BNB Smart Chain, Base, Arbitrum, Optimism, Polygon, Avalanche, Monad, Hyperliquid, Arc, Robinhood)\n<code>0x07b52D276215E77962F3C994B1C5c5E829D88231</code>\n\nSolana (SOL)\n<code>DcKQymDJstLBWZjLNrdFibtmGgax4YkJM52pmM2Si42G</code>\n\nBitcoin (BTC)\n<code>bc1plw30ju7p042yevgrdrjf27apskfpyczmf2g743u7e53wgurk4xhsjwczk3</code>\n\nLitecoin (LTC)\n<code>ltc1pq3gp6fsf7v4spph3dkz8jlml0cvw2g4l699qwzvsxkqmh4twm0lqc8yszu</code>\n\nBitcoin Cash (BCH)\n<code>qp09n7y2564urmc6ucrf80hvr8gv668gwckp0xxuq7</code>\n\nDogecoin (DOGE)\n<code>DBnhm3h44wDZCpMvBHULbwG87iMi2uf7gt</code>\n\nTron (TRX)\n<code>TGn5EoNHrLDdG57VvxH99V9HX6iQesbQac</code>\n\nBank Card (Iran) \u2014 Reza Shakeri\n<code>6219 8618 0808 5970</code>",
   },
 }
 def t(lang: str, key: str, **kw) -> str:
