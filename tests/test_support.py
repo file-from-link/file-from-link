@@ -198,7 +198,7 @@ def test_button_lists_cover_all_languages():
 
 def test_keyboards_carry_the_right_label():
     kb = main_keyboard("fa")
-    assert kb.keyboard == [[t("fa", "support_button")]], kb.keyboard
+    assert kb.keyboard == [[t("fa", "support_button"), t("fa", "donate_button")]], kb.keyboard
     assert kb.resize_keyboard is True and kb.is_persistent is True
     ck = cancel_keyboard("en")
     assert ck.keyboard == [[t("en", "support_cancel")]], ck.keyboard
@@ -341,7 +341,7 @@ def test_confirm_sends_to_owner():
     assert cb.callback_query.answered
     assert t("fa", "support_sent") in cb.callback_query.edits
     assert t("fa", "support_sent") in update.message.replies
-    assert update.message.markups[-1].keyboard == [[t("fa", "support_button")]]
+    assert update.message.markups[-1].keyboard == [[t("fa", "support_button"), t("fa", "donate_button")]]
 
 
 def test_cancel_discards_draft():
@@ -356,7 +356,7 @@ def test_cancel_discards_draft():
     assert cb.callback_query.answered
     assert t("fa", "support_cancelled") in cb.callback_query.edits
     assert t("fa", "support_cancelled") in update.message.replies
-    assert update.message.markups[-1].keyboard == [[t("fa", "support_button")]]
+    assert update.message.markups[-1].keyboard == [[t("fa", "support_button"), t("fa", "donate_button")]]
 
 
 def test_confirm_without_draft_sends_nothing():
@@ -423,4 +423,4 @@ def test_reply_keyboard_cancel_clears_draft():
     assert db.get_support_draft(user_id) is None
     assert not db.is_support_pending(user_id)
     assert t("fa", "support_cancelled") in update.message.replies
-    assert update.message.markups[-1].keyboard == [[t("fa", "support_button")]]
+    assert update.message.markups[-1].keyboard == [[t("fa", "support_button"), t("fa", "donate_button")]]
