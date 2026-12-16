@@ -46,6 +46,12 @@ def init():
         # reaches the owner without an explicit confirm.
         con.execute("""CREATE TABLE IF NOT EXISTS support_draft(
           user_id INTEGER PRIMARY KEY, text TEXT NOT NULL, created REAL)""")
+        # Key-value store (2026-12-16): small owner-set values that
+        # workers read at send time — currently the collective-funding
+        # progress (support_raised / support_goal, Toman ints) shown
+        # in every delivered file's caption.
+        con.execute("""CREATE TABLE IF NOT EXISTS kv(
+          key TEXT PRIMARY KEY, value TEXT)""")
 init()
 def create_job(chat_id, user_id, url, fmt, lang="en", status_message_id=None, status_kind="text"):
     jid = uuid.uuid4().hex[:12]; now = time.time()
@@ -199,3 +205,15 @@ def get_support_draft(user_id):
 def clear_support_draft(user_id):
     with _c() as con:
         con.execute("DELETE FROM support_draft WHERE user_id=?", (user_id,))
+
+# --- key-value store -------------------------------------------------------
+def get_kv(key, default=None):
+    with _c() as con:
+        r = con.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+    return r["value"] if r else default
+def set_kv(key, value):
+    with _c() as con:
+        con.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", (key, str(value)))
+def delete_kv(key):
+    with _c() as con:
+        con.execute("DELETE FROM kv WHERE key=?", (key,))

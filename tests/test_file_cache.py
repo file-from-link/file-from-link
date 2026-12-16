@@ -166,7 +166,7 @@ def _run_job(monkey, seed=None):
 def test_cache_hit_skips_download_and_resends_by_file_id():
     def _boom(*a, **k):
         raise AssertionError("download must not run on a cache hit")
-    def _send_file_id(chat_id, kind, file_id, caption=""):
+    def _send_file_id(chat_id, kind, file_id, caption="", parse_mode=None):
         calls_holder.append((chat_id, kind, file_id))
     calls_holder = []
     job, calls = _run_job({"download": _boom, "send_file_id": _send_file_id}, seed=_store)
@@ -197,7 +197,7 @@ def test_dead_file_id_falls_back_to_download():
     f = Path(_tmp) / "fake2.mp4"
     f.write_bytes(b"fake-video-bytes-2")
     meta = {"title": "Fresh2", "description": "", "subtitles": [], "files": []}
-    def _send_file_id(chat_id, kind, file_id, caption=""):
+    def _send_file_id(chat_id, kind, file_id, caption="", parse_mode=None):
         raise Exception("Bad Request: wrong file identifier/HTTP URL specified")
     def _download(url, fmt, jid, prog, lang):
         return f, meta

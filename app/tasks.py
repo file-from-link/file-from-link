@@ -5,6 +5,7 @@ from pathlib import Path
 from . import db
 from .downloader import download, DownloadError, get_direct_url, resolve_stream_match
 from .sender import deliver, send_text, edit_text, edit_caption, send_document_file, copy_message, send_animation, send_file_id, result_file_id, tg
+from .donations import build_caption
 from .widget import set_status
 from .gif import to_animation, to_gif, probe_video, CONVERT_MAX_SECONDS
 from .config import DOWNLOAD_DIR, TELEGRAM_LIMIT, JOB_TIMEOUT
@@ -65,7 +66,7 @@ def process_job(job_id: str, status_message_id: int | None = None):
                 db.update_job(job_id, status="uploading", title=cached["title"] or "", filesize=cached["filesize"])
                 if status_message_id: set_status(chat_id, status_message_id, kind, "uploading", tr(lang, "uploading"))
                 send_file_id(chat_id, cached["kind"], cached["file_id"],
-                             f"{cached['title'] or ''}\n{tr(lang, 'footer')}"[:1000])
+                             build_caption(cached["title"] or "", lang), parse_mode="HTML")
                 # Served from the file_id cache: record it so the
                 # dashboard can show a daily cache-hit rate. Set only
                 # here, after the send succeeded — a dead file_id takes
@@ -93,7 +94,7 @@ def process_job(job_id: str, status_message_id: int | None = None):
             if status_message_id: set_status(chat_id, status_message_id, kind, "uploading", tr(lang, "uploading"))
             send_kind, file_id = None, None
             if fmt in ("gif", "togif") and path.suffix.lower() in (".mp4", ".gif") and path.stat().st_size <= TELEGRAM_LIMIT:
-                resp = send_animation(chat_id, path, f"{meta.get('title','')}\n{tr(lang, 'footer')}"[:1000])
+                resp = send_animation(chat_id, path, build_caption(meta.get("title", ""), lang), parse_mode="HTML")
                 send_kind, file_id = "animation", result_file_id(resp, "animation")
             else:
                 direct = None

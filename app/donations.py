@@ -1,0 +1,79 @@
+"""Donation payment methods + the support block appended to every
+delivered file's caption (2026-12-16).
+
+The block sits under the footer: a visible header line, an optional
+collective-funding progress line, then a collapsed Telegram
+expandable blockquote with all 9 payment addresses in <code> for
+tap-to-copy. It travels with forwards, so every shared file carries
+the support ask. The owner sets the progress with /setprogress;
+with no goal set, the progress line is omitted.
+
+NOTE: app/i18n.py's donate_text (the /donate message) mirrors these
+same addresses in prose form — keep the two in sync when an address
+changes."""
+import html, re
+from . import db
+from .i18n import t as tr
+
+# (label, address) — short ticker labels only, so all 9 fit the
+# 1024-char caption limit alongside the title and footer. The bank
+# card is last; its label is localized (support_card_label), hence
+# None here.
+PAYMENT_METHODS = [
+    ("TON", "UQBF_lHUaChxVW1ALJOXAAxTezTh0wdnDpPPfYeHxghbaHir"),
+    ("EVM", "0x07b52D276215E77962F3C994B1C5c5E829D88231"),
+    ("SOL", "DcKQymDJstLBWZjLNrdFibtmGgax4YkJM52pmM2Si42G"),
+    ("BTC", "bc1plw30ju7p042yevgrdrjf27apskfpyczmf2g743u7e53wgurk4xhsjwczk3"),
+    ("LTC", "ltc1pq3gp6fsf7v4spph3dkz8jlml0cvw2g4l699qwzvsxkqmh4twm0lqc8yszu"),
+    ("BCH", "qp09n7y2564urmc6ucrf80hvr8gv668gwckp0xxuq7"),
+    ("DOGE", "DBnhm3h44wDZCpMvBHULbwG87iMi2uf7gt"),
+    ("TRX", "TGn5EoNHrLDdG57VvxH99V9HX6iQesbQac"),
+    (None, "6219 8618 0808 5970"),
+]
+
+CAPTION_LIMIT = 1000  # parsed chars; Telegram's caption cap is 1024
+
+def progress_line(lang):
+    """The collective-funding line, or None when no goal is set.
+    Read from kv at call time so workers pick up /setprogress
+    changes without a restart."""
+    try:
+        goal = int(db.get_kv("support_goal") or 0)
+        raised = int(db.get_kv("support_raised") or 0)
+    except (TypeError, ValueError):
+        return None
+    if goal <= 0:
+        return None
+    return tr(lang, "support_progress", raised=f"{raised:,}", goal=f"{goal:,}")
+
+def support_block(lang):
+    """Header + optional progress + collapsed address list (HTML).
+    Everything here is ours (i18n strings, fixed addresses) — no
+    user-controlled text, safe under HTML parse mode."""
+    lines = [tr(lang, "support_block_header")]
+    progress = progress_line(lang)
+    if progress:
+        lines.append(progress)
+    rows = [f"{label or tr(lang, 'support_card_label')}\n<code>{addr}</code>"
+            for label, addr in PAYMENT_METHODS]
+    lines.append("<blockquote expandable>" + "\n".join(rows) + "</blockquote>")
+    return "\n".join(lines)
+
+def _parsed_len(html_text):
+    """Length Telegram counts against the caption cap: tags stripped,
+    entities unescaped."""
+    return len(html.unescape(re.sub(r"<[^>]+>", "", html_text)))
+
+def build_caption(title, lang):
+    """HTML caption for a delivered file: title, footer, support
+    block. The title is the only user-controlled part and is escaped;
+    it is truncated (never the footer or block) so the parsed length
+    stays within CAPTION_LIMIT."""
+    tail = f"{tr(lang, 'footer')}\n{support_block(lang)}"
+    title = (title or "").strip()
+    if not title:
+        return tail
+    budget = CAPTION_LIMIT - _parsed_len(tail) - 1  # newline after the title
+    if len(title) > budget:
+        title = title[:max(0, budget - 1)].rstrip() + "…"
+    return f"{html.escape(title)}\n{tail}"

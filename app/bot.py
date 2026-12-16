@@ -17,6 +17,7 @@ from . import db
 from . import github as _github
 from . import gplay as _gplay
 from .i18n import LANGUAGES, t, fmt_label
+from .donations import progress_line
 from .position_updates import position_loop
 from .downloader import probe_media
 from .widget import encode_state, send_widget, update_widget
@@ -364,6 +365,25 @@ async def stats_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
         pass
     storage = f"{total/1073741824:.1f} GB" if total >= 1073741824 else f"{total//1048576} MB"
     await u.message.reply_text(t(lang_of(u) or "fa", "stats", storage=storage, **s))
+async def setprogress_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    """Owner-only: set the collective-funding progress shown in every
+    delivered file's caption. /setprogress <raised> <goal> (Toman),
+    or /setprogress off to hide the line."""
+    if not _is_owner(u): return
+    lang = lang_of(u) or "fa"
+    args = [a.replace(",", "").replace("٬", "") for a in (c.args or [])]
+    if args == ["off"]:
+        db.delete_kv("support_raised"); db.delete_kv("support_goal")
+        await u.message.reply_text("✅ خط پیشرفت از کپشن‌ها حذف شد.")
+        return
+    try:
+        raised, goal = int(args[0]), int(args[1])
+        if raised < 0 or goal <= 0: raise ValueError
+    except (IndexError, ValueError):
+        await u.message.reply_text("استفاده: /setprogress <جمع‌شده> <هدف> (تومان) یا /setprogress off")
+        return
+    db.set_kv("support_raised", raised); db.set_kv("support_goal", goal)
+    await u.message.reply_text("✅ " + (progress_line(lang) or ""))
 async def language_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
     lang = lang_of(u) or "en"
     await u.message.reply_text(t(lang, "choose_language"), reply_markup=lang_markup())
@@ -778,6 +798,7 @@ def main():
     app.add_handler(CallbackQueryHandler(on_settings, pattern=r"^set:"))
     app.add_handler(CommandHandler("stats", stats_cmd))
     app.add_handler(CommandHandler("admin", admin_cmd))
+    app.add_handler(CommandHandler("setprogress", setprogress_cmd))
     app.add_handler(CallbackQueryHandler(on_admin, pattern=r"^adm:"))
     app.add_handler(MessageHandler(filters.ALL & ~filters.COMMAND, _admin_keyboard), group=-1)
     app.add_handler(CallbackQueryHandler(on_lang_pick, pattern=r"^lang:"))

@@ -3,11 +3,12 @@
 2000MB via a local Bot API server). Above it: S3 presigned link if
 configured, otherwise a public link served by app.api
 (/files/<token>/<name>, TTL-bound)."""
-import json, re, secrets, shutil, subprocess, time, urllib.parse
+import html, json, re, secrets, shutil, subprocess, time, urllib.parse
 from pathlib import Path
 import httpx
 from .config import BOT_TOKEN, TELEGRAM_LIMIT, PUBLIC_DIR, PUBLIC_BASE_URL, S3_BUCKET, AWS_REGION, FILE_TTL_HOURS, BOT_API_BASE_URL
 from .i18n import t as tr
+from .donations import build_caption, support_block
 API = f"{BOT_API_BASE_URL or 'https://api.telegram.org/bot'}{BOT_TOKEN}"
 FILE_SEND_TIMEOUT = 1800  # a 1GB upload to Telegram DCs takes minutes
 def _retry_after_seconds(resp) -> int | None:
@@ -79,14 +80,25 @@ def _probe_video(path: Path) -> dict:
         return meta
     except Exception:
         return {}
-def send_document_file(chat_id, path: Path, caption: str = ""):
+def _caption_kw(caption, parse_mode):
+    """Caption + optional parse_mode for a send call. Plain captions
+    keep the legacy 1000-char slice; HTML captions come from
+    donations.build_caption, which budgets the PARSED length — slicing
+    the raw HTML here could cut a tag in half and Telegram would
+    reject the whole send."""
+    if parse_mode:
+        return {"caption": caption, "parse_mode": parse_mode}
+    return {"caption": caption[:1000]}
+def send_document_file(chat_id, path: Path, caption: str = "", parse_mode=None):
     with path.open("rb") as f:
-        return tg("sendDocument", chat_id=chat_id, caption=caption[:1000], document=(path.name, f))
-def send_animation(chat_id, path: Path, caption: str = ""):
+        return tg("sendDocument", chat_id=chat_id, document=(path.name, f),
+                  **_caption_kw(caption, parse_mode))
+def send_animation(chat_id, path: Path, caption: str = "", parse_mode=None):
     """Animation send: a muted looping MP4 or a real .gif file (sendAnimation)."""
     extra = _probe_video(path)
     with path.open("rb") as f:
-        return tg("sendAnimation", chat_id=chat_id, caption=caption[:1000], timeout=FILE_SEND_TIMEOUT, animation=(path.name, f), **extra)
+        return tg("sendAnimation", chat_id=chat_id, timeout=FILE_SEND_TIMEOUT, animation=(path.name, f), **extra,
+                  **_caption_kw(caption, parse_mode))
 def result_file_id(resp, kind):
     """The file_id of a just-sent message, or None. Telegram puts it
     under result[video|audio|document|animation|photo].file_id; photos
@@ -99,22 +111,30 @@ def result_file_id(resp, kind):
         return r[kind]["file_id"]
     except Exception:
         return None
-def send_file_id(chat_id, kind, file_id, caption: str = ""):
+def send_file_id(chat_id, kind, file_id, caption: str = "", parse_mode=None):
     """Re-send a file Telegram already has, by file_id — no upload.
     kind is one of video/audio/document/animation (the method it was
     first sent with; a file_id is only reusable through its own kind)."""
     method, field = {"video": ("sendVideo", "video"), "audio": ("sendAudio", "audio"),
                      "document": ("sendDocument", "document"),
                      "animation": ("sendAnimation", "animation")}[kind]
-    return tg(method, chat_id=chat_id, caption=caption[:1000],
-              timeout=FILE_SEND_TIMEOUT, **{field: file_id})
+    return tg(method, chat_id=chat_id, timeout=FILE_SEND_TIMEOUT,
+              **{field: file_id}, **_caption_kw(caption, parse_mode))
+def _link_message(lang, title, size, url, direct_url):
+    """Hosted-link fallback text (HTML): the too-big notice, footer
+    and support block. Title and URLs are user/source-controlled and
+    escaped; the i18n templates contain no HTML characters."""
+    msg = tr(lang, "too_big", title=html.escape(title or ""), mb=size//1048576,
+             hours=FILE_TTL_HOURS, url=html.escape(url))
+    if direct_url:
+        msg += "\n" + tr(lang, "direct_link", url=html.escape(direct_url))
+    return msg + "\n" + tr(lang, "footer") + "\n" + support_block(lang)
 def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str | None = None):
     """Send a finished file; returns (kind, file_id). kind is the media
     kind (video/audio/document) when the file went to Telegram, or
     's3-link'/'link' when it went out as a hosted link instead (then
     file_id is None — nothing for the file_id cache to store)."""
     size = path.stat().st_size
-    footer = tr(lang, "footer")
     if size <= TELEGRAM_LIMIT:
         suffix = path.suffix.lower()
         is_video = suffix in {".mp4",".mkv",".webm",".mov"}
@@ -124,9 +144,9 @@ def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str |
         kind = {"sendVideo": "video", "sendAudio": "audio", "sendDocument": "document"}[method]
         extra = _probe_video(path) if is_video else {}
         if extra: extra["supports_streaming"] = True
-        caption = f"{title or path.name}\n{footer}"[:1000]
+        caption = build_caption(title or path.name, lang)
         with path.open("rb") as f:
-            resp = tg(method, chat_id=chat_id, caption=caption, timeout=FILE_SEND_TIMEOUT, **extra, **{field:(path.name, f)})
+            resp = tg(method, chat_id=chat_id, caption=caption, parse_mode="HTML", timeout=FILE_SEND_TIMEOUT, **extra, **{field:(path.name, f)})
         return kind, result_file_id(resp, kind)
     if S3_BUCKET:
         import boto3
@@ -134,15 +154,11 @@ def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str |
         boto3.client("s3", region_name=AWS_REGION).upload_file(str(path), S3_BUCKET, key)
         url = boto3.client("s3", region_name=AWS_REGION).generate_presigned_url(
             "get_object", Params={"Bucket":S3_BUCKET,"Key":key}, ExpiresIn=FILE_TTL_HOURS*3600)
-        msg = tr(lang, "too_big", title=title, mb=size//1048576, hours=FILE_TTL_HOURS, url=url)
-        if direct_url: msg += "\n" + tr(lang, "direct_link", url=direct_url)
-        send_text(chat_id, msg + "\n" + footer)
+        send_text(chat_id, _link_message(lang, title, size, url, direct_url), parse_mode="HTML")
         return "s3-link", None
     token = secrets.token_hex(8); dest = PUBLIC_DIR/token; dest.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, dest/path.name)
     enc = urllib.parse.quote(path.name)
     url = f"{PUBLIC_BASE_URL}/files/{token}/{enc}" if PUBLIC_BASE_URL else f"/files/{token}/{enc}"
-    msg = tr(lang, "too_big", title=title, mb=size//1048576, hours=FILE_TTL_HOURS, url=url)
-    if direct_url: msg += "\n" + tr(lang, "direct_link", url=direct_url)
-    send_text(chat_id, msg + "\n" + footer)
+    send_text(chat_id, _link_message(lang, title, size, url, direct_url), parse_mode="HTML")
     return "link", None
