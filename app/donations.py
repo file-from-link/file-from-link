@@ -56,7 +56,7 @@ def support_block(lang):
         lines.append(progress)
     rows = [f"{label or tr(lang, 'support_card_label')}\n<code>{addr}</code>"
             for label, addr in PAYMENT_METHODS]
-    lines.append("<blockquote expandable>" + "\n".join(rows) + "</blockquote>")
+    lines.append("<blockquote expandable>" + "\n\n".join(rows) + "</blockquote>")
     return "\n".join(lines)
 
 def _parsed_len(html_text):
