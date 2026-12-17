@@ -69,7 +69,7 @@ def build_caption(title, lang):
     block. The title is the only user-controlled part and is escaped;
     it is truncated (never the footer or block) so the parsed length
     stays within CAPTION_LIMIT."""
-    tail = f"{tr(lang, 'footer')}\n{support_block(lang)}"
+    tail = f"{tr(lang, 'footer')}\n\n{support_block(lang)}"
     title = (title or "").strip()
     if not title:
         return tail
