@@ -57,7 +57,8 @@ def test_expandable_blockquote_and_structure():
     lines = cap.split("\n")
     assert lines[0] == "My Title"
     assert lines[1] == t("en", "footer")
-    assert lines[2] == t("en", "support_block_header")
+    assert lines[2] == ""  # blank line between footer and support block
+    assert lines[3] == t("en", "support_block_header")
     assert "<blockquote expandable>" in cap and cap.rstrip().endswith("</blockquote>")
     # header stays OUTSIDE (above) the collapsed quote
     assert cap.index(t("en", "support_block_header")) < cap.index("<blockquote expandable>")
