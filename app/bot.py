@@ -196,13 +196,21 @@ async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
         # carries one; opening it re-sends the same file by file_id.
         # The caption keeps the same share link, so sharing chains.
         row = db.lookup_share_link(c.args[0])
-        lang = lang_of(u) or (row or {}).get("lang") or "en"
+        known_lang = lang_of(u)
+        lang = known_lang or (row or {}).get("lang") or "en"
         if row and row.get("file_id"):
             try:
                 await asyncio.to_thread(
                     send_file_id, u.effective_chat.id, row["kind"], row["file_id"],
                     build_caption(row.get("title") or "", lang, share_token=c.args[0]),
                     parse_mode="HTML")
+                if not known_lang and not _is_owner(u):
+                    # First contact via a share link: register the new
+                    # user (so broadcasts/stats include them) and send
+                    # the welcome + main keyboard after the file.
+                    db.set_lang(u.effective_user.id, lang)
+                    await u.message.reply_text(t(lang, "welcome"),
+                        reply_markup=main_keyboard(lang))
                 return
             except Exception:
                 logging.exception("share link send failed")
