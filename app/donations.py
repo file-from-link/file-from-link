@@ -64,12 +64,19 @@ def _parsed_len(html_text):
     entities unescaped."""
     return len(html.unescape(re.sub(r"<[^>]+>", "", html_text)))
 
-def build_caption(title, lang):
-    """HTML caption for a delivered file: title, footer, support
-    block. The title is the only user-controlled part and is escaped;
-    it is truncated (never the footer or block) so the parsed length
-    stays within CAPTION_LIMIT."""
-    tail = f"{tr(lang, 'footer')}\n\n{support_block(lang)}"
+def share_url(token):
+    return f"https://t.me/FileFromLinkBot?start={token}"
+
+def build_caption(title, lang, share_token=None):
+    """HTML caption for a delivered file: title, footer, optional
+    share-link section, support block. The title is the only
+    user-controlled part and is escaped; it is truncated (never the
+    footer, share line or block) so the parsed length stays within
+    CAPTION_LIMIT."""
+    tail = f"{tr(lang, 'footer')}\n\n"
+    if share_token:
+        tail += tr(lang, "share_line", url=share_url(share_token)) + "\n\n"
+    tail += support_block(lang)
     title = (title or "").strip()
     if not title:
         return tail

@@ -87,6 +87,9 @@ STRINGS = {
     "support_block_header": "💙 This bot stays alive thanks to its users",
     "support_progress": "This month's server cost: {raised} of {goal} Toman raised",
     "support_card_label": "Bank card",
+    "share_line": "🔗 Share link: send it to anyone and they will get this exact file from the bot with one tap:\n{url}",
+    "share_expired": "⏳ This share link has expired. Send the original link and I will download it again:\n{url}",
+    "share_not_found": "⏳ This share link is no longer valid. Send me a link and I will download the file for you.",
   },
   "fa": {
     "choose_language": "🌐 زبان خود را انتخاب کنید:\nEnglish · فارسی · Русский · العربية · 中文",
@@ -164,6 +167,9 @@ STRINGS = {
     "support_block_header": "💙 این ربات با حمایت کاربراش زنده‌ست",
     "support_progress": "هزینه‌ی این ماه: {raised} از {goal} تومان جمع شده",
     "support_card_label": "کارت بانکی",
+    "share_line": "🔗 لینک اشتراک‌گذاری: این لینک رو برای هر کی بفرستی، با یه کلیک همین فایل رو از ربات می‌گیره:\n{url}",
+    "share_expired": "⏳ این لینک اشتراک منقضی شده. لینک اصلی رو بفرست تا دوباره دانلودش کنم:\n{url}",
+    "share_not_found": "⏳ این لینک اشتراک دیگه معتبر نیست. یه لینک بفرست تا فایلش رو برات دانلود کنم.",
   },
   "ru": {
     "choose_language": "🌐 Выберите язык:\nEnglish · فارسی · Русский · العربية · 中文",
@@ -241,6 +247,9 @@ STRINGS = {
     "support_block_header": "💙 Этот бот живёт благодаря поддержке пользователей",
     "support_progress": "Расходы этого месяца: собрано {raised} из {goal} туманов",
     "support_card_label": "Банковская карта",
+    "share_line": "🔗 Ссылка для отправки: отправь её любому, и он получит этот же файл от бота в один клик:\n{url}",
+    "share_expired": "⏳ Эта ссылка истекла. Отправь исходную ссылку, и я скачаю файл снова:\n{url}",
+    "share_not_found": "⏳ Эта ссылка больше не действует. Отправь мне ссылку, и я скачаю файл для тебя.",
   },
   "ar": {
     "choose_language": "🌐 اختر لغتك:\nEnglish · فارسی · Русский · العربية · 中文",
@@ -318,6 +327,9 @@ STRINGS = {
     "support_block_header": "💙 هذا البوت يستمر بدعم مستخدميه",
     "support_progress": "تكلفة هذا الشهر: تم جمع {raised} من {goal} تومان",
     "support_card_label": "بطاقة بنكية",
+    "share_line": "🔗 رابط المشاركة: أرسله لأي شخص وسيحصل على هذا الملف نفسه من البوت بنقرة واحدة:\n{url}",
+    "share_expired": "⏳ انتهت صلاحية رابط المشاركة هذا. أرسل الرابط الأصلي وسأحمّله من جديد:\n{url}",
+    "share_not_found": "⏳ رابط المشاركة هذا لم يعد صالحاً. أرسل لي رابطاً وسأحمّل الملف لك.",
   },
   "zh": {
     "choose_language": "🌐 请选择您的语言：\nEnglish · فارسی · Русский · العربية · 中文",
@@ -395,6 +407,9 @@ STRINGS = {
     "support_block_header": "💙 这个机器人靠用户的支持运转",
     "support_progress": "本月服务器费用：已筹集 {raised} / {goal} 土曼",
     "support_card_label": "银行卡",
+    "share_line": "🔗 分享链接：把这个链接发给任何人，对方点一下就能从机器人收到这个文件：\n{url}",
+    "share_expired": "⏳ 这个分享链接已过期。把原链接发给我，我重新下载：\n{url}",
+    "share_not_found": "⏳ 这个分享链接已失效。把链接发给我，我来帮你下载文件。",
   },
 }
 def t(lang: str, key: str, **kw) -> str:

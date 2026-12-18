@@ -17,7 +17,8 @@ from . import db
 from . import github as _github
 from . import gplay as _gplay
 from .i18n import LANGUAGES, t, fmt_label
-from .donations import progress_line
+from .donations import progress_line, build_caption
+from .sender import send_file_id
 from .position_updates import position_loop
 from .downloader import probe_media
 from .widget import encode_state, send_widget, update_widget
@@ -190,6 +191,27 @@ def parse_user_id(text):
     return int(m.group(1)) if m else None
 
 async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    if c.args and c.args[0].startswith("s_"):
+        # Share link (2026-12-18): the caption of every delivered file
+        # carries one; opening it re-sends the same file by file_id.
+        # The caption keeps the same share link, so sharing chains.
+        row = db.lookup_share_link(c.args[0])
+        lang = lang_of(u) or (row or {}).get("lang") or "en"
+        if row and row.get("file_id"):
+            try:
+                await asyncio.to_thread(
+                    send_file_id, u.effective_chat.id, row["kind"], row["file_id"],
+                    build_caption(row.get("title") or "", lang, share_token=c.args[0]),
+                    parse_mode="HTML")
+                return
+            except Exception:
+                logging.exception("share link send failed")
+        orig = db.expired_share_url(c.args[0])
+        if orig:
+            await u.message.reply_text(t(lang, "share_expired", url=orig))
+        else:
+            await u.message.reply_text(t(lang, "share_not_found"))
+        return
     if c.args:
         url = db.take_inline_token(c.args[0])
         if url:

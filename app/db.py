@@ -52,6 +52,15 @@ def init():
         # in every delivered file's caption.
         con.execute("""CREATE TABLE IF NOT EXISTS kv(
           key TEXT PRIMARY KEY, value TEXT)""")
+        # Share links (2026-12-18, Reza's idea): every delivered file's
+        # caption carries t.me/FileFromLinkBot?start=s_<token>. Whoever
+        # opens it lands in the bot and gets the same file re-sent by
+        # file_id — no download, no egress. Rows live 30 days, matching
+        # the file_id cache TTL; clicks counts opens for stats.
+        con.execute("""CREATE TABLE IF NOT EXISTS share_links(
+          token TEXT PRIMARY KEY, url TEXT, fmt TEXT, file_id TEXT,
+          kind TEXT, title TEXT, lang TEXT, created REAL, expires REAL,
+          clicks INTEGER NOT NULL DEFAULT 0)""")
 init()
 def create_job(chat_id, user_id, url, fmt, lang="en", status_message_id=None, status_kind="text"):
     jid = uuid.uuid4().hex[:12]; now = time.time()
@@ -217,3 +226,42 @@ def set_kv(key, value):
 def delete_kv(key):
     with _c() as con:
         con.execute("DELETE FROM kv WHERE key=?", (key,))
+
+# --- share links -----------------------------------------------------------
+SHARE_TTL_SECONDS = 30 * 86400
+def create_share_link(url, fmt, title, lang):
+    """Mint a share token for a file about to be delivered. The row is
+    created BEFORE the send (the caption carries the link); file_id and
+    kind are attached after Telegram accepts the upload. Expired rows
+    are swept here, like the file_id cache."""
+    token = "s_" + uuid.uuid4().hex[:16]
+    now = time.time()
+    with _c() as con:
+        con.execute("DELETE FROM share_links WHERE expires<?", (now,))
+        con.execute("INSERT INTO share_links (token,url,fmt,title,lang,created,expires) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (token, url, fmt, title or "", lang, now, now + SHARE_TTL_SECONDS))
+    return token
+def attach_share_file(token, file_id, kind):
+    with _c() as con:
+        con.execute("UPDATE share_links SET file_id=?, kind=? WHERE token=?",
+                    (file_id, kind, token))
+def lookup_share_link(token):
+    """The share row, or None when unknown/expired. A live row's click
+    counter is bumped — the open that found it counts."""
+    now = time.time()
+    with _c() as con:
+        r = con.execute("SELECT * FROM share_links WHERE token=? AND expires>?",
+                        (token, now)).fetchone()
+        if r:
+            con.execute("UPDATE share_links SET clicks=clicks+1 WHERE token=?", (token,))
+    if not r:
+        return None
+    row = dict(r); row["clicks"] += 1
+    return row
+def expired_share_url(token):
+    """Original URL of an expired share row (for the 'send it again'
+    hint), or None when the token never existed / was swept."""
+    with _c() as con:
+        r = con.execute("SELECT url FROM share_links WHERE token=?", (token,)).fetchone()
+    return r["url"] if r else None

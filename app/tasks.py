@@ -65,8 +65,15 @@ def process_job(job_id: str, status_message_id: int | None = None):
             try:
                 db.update_job(job_id, status="uploading", title=cached["title"] or "", filesize=cached["filesize"])
                 if status_message_id: set_status(chat_id, status_message_id, kind, "uploading", tr(lang, "uploading"))
+                token = None
+                try:
+                    token = db.create_share_link(url, fmt, cached["title"] or "", lang)
+                    db.attach_share_file(token, cached["file_id"], cached["kind"])
+                except Exception:
+                    token = None  # never fail a delivery over the share link
                 send_file_id(chat_id, cached["kind"], cached["file_id"],
-                             build_caption(cached["title"] or "", lang), parse_mode="HTML")
+                             build_caption(cached["title"] or "", lang, share_token=token),
+                             parse_mode="HTML")
                 # Served from the file_id cache: record it so the
                 # dashboard can show a daily cache-hit rate. Set only
                 # here, after the send succeeded — a dead file_id takes
@@ -94,14 +101,23 @@ def process_job(job_id: str, status_message_id: int | None = None):
             if status_message_id: set_status(chat_id, status_message_id, kind, "uploading", tr(lang, "uploading"))
             send_kind, file_id = None, None
             if fmt in ("gif", "togif") and path.suffix.lower() in (".mp4", ".gif") and path.stat().st_size <= TELEGRAM_LIMIT:
-                resp = send_animation(chat_id, path, build_caption(meta.get("title", ""), lang), parse_mode="HTML")
+                token = None
+                try: token = db.create_share_link(url, fmt, meta.get("title", ""), lang)
+                except Exception: token = None
+                resp = send_animation(chat_id, path,
+                                      build_caption(meta.get("title", ""), lang, share_token=token),
+                                      parse_mode="HTML")
                 send_kind, file_id = "animation", result_file_id(resp, "animation")
+                if token and file_id:
+                    try: db.attach_share_file(token, file_id, send_kind)
+                    except Exception: pass
             else:
                 direct = None
                 if path.stat().st_size > TELEGRAM_LIMIT:
                     try: direct = get_direct_url(job["url"], fmt)
                     except Exception: direct = None
-                send_kind, file_id = deliver(chat_id, path, meta.get("title",""), lang, direct)
+                send_kind, file_id = deliver(chat_id, path, meta.get("title",""), lang, direct,
+                                             share=(url, fmt))
             if path.stat().st_size <= TELEGRAM_LIMIT:
                 has_video, dur = probe_video(path)
             if file_id and send_kind in ("video", "audio", "document", "animation"):

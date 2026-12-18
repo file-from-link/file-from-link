@@ -182,7 +182,7 @@ def test_cache_miss_downloads_and_stores():
     meta = {"title": "Fresh", "description": "D" * 40, "subtitles": [], "files": []}
     def _download(url, fmt, jid, prog, lang):
         return f, meta
-    def _deliver(chat_id, path, title, lang, direct):
+    def _deliver(chat_id, path, title, lang, direct, share=None):
         assert path == f
         return "document", "NEWFILEID"
     job, calls = _run_job({"download": _download, "deliver": _deliver})
@@ -201,7 +201,7 @@ def test_dead_file_id_falls_back_to_download():
         raise Exception("Bad Request: wrong file identifier/HTTP URL specified")
     def _download(url, fmt, jid, prog, lang):
         return f, meta
-    def _deliver(chat_id, path, title, lang, direct):
+    def _deliver(chat_id, path, title, lang, direct, share=None):
         return "video", "REPLACEDID"
     job, calls = _run_job({"download": _download, "deliver": _deliver,
                            "send_file_id": _send_file_id}, seed=_store)

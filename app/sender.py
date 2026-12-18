@@ -8,6 +8,7 @@ from pathlib import Path
 import httpx
 from .config import BOT_TOKEN, TELEGRAM_LIMIT, PUBLIC_DIR, PUBLIC_BASE_URL, S3_BUCKET, AWS_REGION, FILE_TTL_HOURS, BOT_API_BASE_URL
 from .i18n import t as tr
+from . import db
 from .donations import build_caption, support_block
 API = f"{BOT_API_BASE_URL or 'https://api.telegram.org/bot'}{BOT_TOKEN}"
 FILE_SEND_TIMEOUT = 1800  # a 1GB upload to Telegram DCs takes minutes
@@ -129,11 +130,14 @@ def _link_message(lang, title, size, url, direct_url):
     if direct_url:
         msg += "\n" + tr(lang, "direct_link", url=html.escape(direct_url))
     return msg + "\n" + tr(lang, "footer") + "\n" + support_block(lang)
-def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str | None = None):
+def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str | None = None,
+            share: tuple | None = None):
     """Send a finished file; returns (kind, file_id). kind is the media
     kind (video/audio/document) when the file went to Telegram, or
     's3-link'/'link' when it went out as a hosted link instead (then
-    file_id is None — nothing for the file_id cache to store)."""
+    file_id is None — nothing for the file_id cache to store).
+    share=(url, fmt) adds a share link to the caption (2026-12-18):
+    the token is minted before the send, the file_id attached after."""
     size = path.stat().st_size
     if size <= TELEGRAM_LIMIT:
         suffix = path.suffix.lower()
@@ -144,10 +148,18 @@ def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str |
         kind = {"sendVideo": "video", "sendAudio": "audio", "sendDocument": "document"}[method]
         extra = _probe_video(path) if is_video else {}
         if extra: extra["supports_streaming"] = True
-        caption = build_caption(title or path.name, lang)
+        token = None
+        if share:
+            try: token = db.create_share_link(share[0], share[1], title or path.name, lang)
+            except Exception: token = None  # never fail a delivery over the share link
+        caption = build_caption(title or path.name, lang, share_token=token)
         with path.open("rb") as f:
             resp = tg(method, chat_id=chat_id, caption=caption, parse_mode="HTML", timeout=FILE_SEND_TIMEOUT, **extra, **{field:(path.name, f)})
-        return kind, result_file_id(resp, kind)
+        file_id = result_file_id(resp, kind)
+        if token and file_id:
+            try: db.attach_share_file(token, file_id, kind)
+            except Exception: pass
+        return kind, file_id
     if S3_BUCKET:
         import boto3
         key = f"{int(time.time())}-{secrets.token_hex(4)}/{path.name}"
