@@ -38,6 +38,18 @@ MAX_FILE_BYTES = int(os.environ.get("MAX_FILE_BYTES", str(1900*1000*1000)))  # 1
 OWNER_ID = int(os.environ.get("OWNER_ID", "0"))  # only this Telegram user may use /stats
 POT_BASE_URL = os.environ.get("POT_BASE_URL", "http://pot-provider:4416")
 PROXY = os.environ.get("YTDLP_PROXY", "")
+# Per-site proxy (2026-12-19): the Paris server IP is rate-limited by
+# Instagram and geo-blocked by adult sites (France age-verification law).
+# SITE_PROXY (http://user:pass@host:port) carries ONLY these hosts;
+# everything else stays direct so healthy services keep full speed and
+# the proxy's bandwidth is spent where it is needed.
+SITE_PROXY = os.environ.get("SITE_PROXY", "")
+PROXY_HOSTS = (
+    "instagram.com", "cdninstagram.com",
+    "pornhub.com", "pornhub.org", "xhamster.com", "xnxx.com",
+    "xvideos.com", "redtube.com", "spankbang.com", "youporn.com",
+    "tube8.com", "eporner.com", "beeg.com", "hqporner.com",
+)
 COBALT_API_URL = os.environ.get("COBALT_API_URL", "https://api.cobalt.tools")
 COBALT_API_KEY = os.environ.get("COBALT_API_KEY", "")
 for d in (DOWNLOAD_DIR, PUBLIC_DIR): d.mkdir(parents=True, exist_ok=True)

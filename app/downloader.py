@@ -18,10 +18,21 @@ import itertools
 import shutil
 import threading
 import yt_dlp
-from .config import DOWNLOAD_DIR, COOKIES_FILE, IG_COOKIES_FILE, X_COOKIES_FILE, JOB_TIMEOUT, POT_BASE_URL, PROXY, MAX_FILE_BYTES, YT_COOKIES_DIR
+from .config import DOWNLOAD_DIR, COOKIES_FILE, IG_COOKIES_FILE, X_COOKIES_FILE, JOB_TIMEOUT, POT_BASE_URL, PROXY, SITE_PROXY, PROXY_HOSTS, MAX_FILE_BYTES, YT_COOKIES_DIR
 from . import cobalt as _cobalt
 from .utils import format_selector, is_spotify, is_apple_music, classify_url, IMAGE_EXTS, FILE_EXTS, is_video_choice
 class DownloadError(Exception): pass
+
+def _proxy_for(url: str) -> str:
+    """Proxy URL for this link, or "" for direct. SITE_PROXY carries only
+    PROXY_HOSTS (Instagram + adult sites blocked from the server IP);
+    the global YTDLP_PROXY still applies to everything when set."""
+    if SITE_PROXY:
+        from urllib.parse import urlparse as _up
+        host = (_up(url).hostname or "").lower()
+        if any(host == h or host.endswith("." + h) for h in PROXY_HOSTS):
+            return SITE_PROXY
+    return PROXY
 BOT_WALL_MARKERS = ("not a bot", "sign in to confirm", "po token", "potoken", "needs to be reloaded", "requested format is not available")
 _YT_SESSION_COOKIES = {"SID", "__Secure-1PSID", "__Secure-3PSID"}
 _YT_COOKIE_LOCK = threading.Lock()
@@ -121,8 +132,9 @@ def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', 
             opts["impersonate"] = "chrome"
     except ImportError:
         pass  # no curl-cffi: plain urllib, as before (never break downloads).
-    if PROXY:
-        opts["proxy"] = PROXY
+    _px = _proxy_for(url)
+    if _px:
+        opts["proxy"] = _px
     if player_client:
         opts["extractor_args"]["youtube"] = {"player_client": [player_client]}
     if "instagram.com" in url and IG_COOKIES_FILE and Path(IG_COOKIES_FILE).exists():
@@ -230,7 +242,8 @@ def _ig_slide_count(url: str) -> int:
     for attempt in (1, 2):
         try:
             r = httpx.get(f"https://i.instagram.com/api/v1/media/{media_id}/info/",
-                          headers=headers, timeout=15, follow_redirects=True)
+                          headers=headers, timeout=15, follow_redirects=True,
+                          proxy=SITE_PROXY or None)
             if r.status_code == 429 and attempt == 1:
                 _time.sleep(4); continue
             r.raise_for_status()
@@ -252,7 +265,8 @@ def _ig_media_info_get(url: str, headers: dict):
     import httpx, time as _time
     r = None
     for attempt in range(3):
-        r = httpx.get(url, headers=headers, timeout=30, follow_redirects=True)
+        r = httpx.get(url, headers=headers, timeout=30, follow_redirects=True,
+                      proxy=SITE_PROXY or None)
         if r.status_code in (429, 500, 502, 503) and attempt < 2:
             _time.sleep((2, 5)[attempt])
             continue
@@ -322,7 +336,7 @@ def _ig_api_download(url: str, choice: str, job_id: str, on_progress=None):
     dest = Path(DOWNLOAD_DIR / job_id); dest.mkdir(parents=True, exist_ok=True)
     files = []
     media = media[:20]  # Instagram allows up to 20 slides per carousel
-    with httpx.Client(timeout=180, follow_redirects=True) as client:
+    with httpx.Client(timeout=180, follow_redirects=True, proxy=SITE_PROXY or None) as client:
         for i, (kind, mu) in enumerate(media, 1):
             fp = dest / f"slide_{i:02d}{'.mp4' if kind == 'video' else '.jpg'}"
             with client.stream("GET", mu, headers=_UA) as resp:
@@ -358,7 +372,7 @@ def download(url: str, choice: str, job_id: str, on_progress=None, lang: str = "
     # first (no burner session needed -- this is what fixes Instagram while
     # its session is dead). Any Cobalt failure falls through to the
     # existing IG-API / yt-dlp paths below.
-    if _cobalt.cobalt_supported(url):
+    if _cobalt.cobalt_supported(url) and not (SITE_PROXY and "instagram.com" in url):
         try:
             return _cobalt.cobalt_download(url, choice, job_id, on_progress)
         except _cobalt.CobaltError:

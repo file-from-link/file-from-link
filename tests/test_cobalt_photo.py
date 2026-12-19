@@ -69,7 +69,7 @@ class _FakeClient:
                              headers={"content-length": str(len(content))})
 
 
-def _fake_get(url, headers=None, timeout=None, follow_redirects=None, params=None):
+def _fake_get(url, headers=None, timeout=None, follow_redirects=None, params=None, **kwargs):
     return _GET_QUEUE.pop(0)
 
 
