@@ -96,7 +96,7 @@ def _next_yt_cookie() -> Path | None:
             _YT_COOKIE_CYCLE = itertools.cycle(files)
         return next(_YT_COOKIE_CYCLE)
 FALLBACK_CLIENTS = ["tv", "ios", "web_safari"]
-def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', force_best=False):
+def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', force_best=False, proxy_override=None):
     out = str(DOWNLOAD_DIR / job_id / "%(title).80s.%(ext)s")
     def hook(d):
         if on_progress and d.get("status") == "downloading":
@@ -132,7 +132,7 @@ def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', 
             opts["impersonate"] = "chrome"
     except ImportError:
         pass  # no curl-cffi: plain urllib, as before (never break downloads).
-    _px = _proxy_for(url)
+    _px = proxy_override if proxy_override is not None else _proxy_for(url)
     if _px:
         opts["proxy"] = _px
     if player_client:
@@ -186,8 +186,8 @@ def _fetch_subtitles(url, job_id, player_client=None):
     except Exception:
         pass
 
-def _extract_once(url, choice, job_id, on_progress, player_client=None, force_best=False):
-    opts = _build_opts(choice, job_id, on_progress, player_client, url, force_best)
+def _extract_once(url, choice, job_id, on_progress, player_client=None, force_best=False, proxy_override=None):
+    opts = _build_opts(choice, job_id, on_progress, player_client, url, force_best, proxy_override)
     with yt_dlp.YoutubeDL(opts) as ydl:
         try:
             info = ydl.extract_info(url, download=True)
@@ -428,15 +428,20 @@ def _download_ytdlp(url: str, choice: str, job_id: str, on_progress=None) -> tup
     except DownloadError as e:
         if "no output file" in str(e):
             return _download_ytdlp_once(url, choice, job_id, on_progress, force_best=True)
+        # Other sites: one retry through SITE_PROXY (different exit IP)
+        # before failing — direct stays the first choice for speed.
+        if SITE_PROXY and _proxy_for(url) != SITE_PROXY:
+            return _download_ytdlp_once(url, choice, job_id, on_progress,
+                                        force_best=False, proxy_override=SITE_PROXY)
         raise
 
 
-def _download_ytdlp_once(url: str, choice: str, job_id: str, on_progress=None, force_best=False) -> tuple[Path, dict]:
+def _download_ytdlp_once(url: str, choice: str, job_id: str, on_progress=None, force_best=False, proxy_override=None) -> tuple[Path, dict]:
     attempts = [None] + FALLBACK_CLIENTS if "youtu" in url else [None]
     last_error = None
     for client in attempts:
         try:
-            return _extract_once(url, choice, job_id, on_progress, client, force_best)
+            return _extract_once(url, choice, job_id, on_progress, client, force_best, proxy_override)
         except yt_dlp.utils.DownloadError as e:
             last_error = e
             msg = str(e).lower()

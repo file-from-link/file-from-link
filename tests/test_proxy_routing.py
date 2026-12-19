@@ -35,3 +35,29 @@ def test_build_opts_proxy():
     opts = downloader._build_opts("720p", "job1", None, None,
                                   "https://www.youtube.com/watch?v=x")
     assert "proxy" not in opts or opts["proxy"] == downloader.PROXY
+
+
+def test_proxy_retry_for_other_sites():
+    calls = []
+    orig = downloader._download_ytdlp_once
+    def fake(url, choice, job_id, on_progress=None, force_best=False, proxy_override=None):
+        calls.append(proxy_override)
+        if proxy_override is None:
+            raise downloader.DownloadError("HTTP Error 403")
+        return ("path", {"title": "ok"})
+    downloader._download_ytdlp_once = fake
+    try:
+        path, meta = downloader._download_ytdlp(
+            "https://example.com/video", "720p", "job1")
+        assert meta["title"] == "ok"
+        assert calls == [None, "http://user:pass@proxy.example:8080"]
+        # Instagram already goes via proxy: no second retry
+        calls.clear()
+        try:
+            downloader._download_ytdlp(
+                "https://www.instagram.com/reel/ABC/", "720p", "job1")
+        except downloader.DownloadError:
+            pass
+        assert calls == [None]
+    finally:
+        downloader._download_ytdlp_once = orig
