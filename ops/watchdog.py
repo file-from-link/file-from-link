@@ -56,7 +56,7 @@ def main():
     short = {s: (counts.get(s, 0), n) for s, n in EXPECTED.items() if counts.get(s, 0) < n}
     if short:
         log(f"services below expected {short} (have {counts}); running compose up")
-        run(DOCKER, "compose", "up", "-d", "--scale", "worker=6", timeout=300)
+        run(DOCKER, "compose", "--profile", "local-api", "up", "-d", "--scale", "worker=6", timeout=300)
         log(f"after up: {running_counts()}")
 
     # Stale-job reconcile inside the bot container (has the app + DB path).
@@ -68,9 +68,30 @@ def main():
         stale = 0
         log(f"reconcile output unparsable: {out[:120]!r}")
     if stale:
-        log(f"reconciled {stale} stale job(s); restarting workers")
-        run(DOCKER, "compose", "restart", "worker", timeout=180)
+        if broadcast_running():
+            # Restarting workers would kill the owner broadcast mid-send
+            # (2026-12-20: broadcast died at ~11 min this way). The stale
+            # download jobs are already marked failed; worker restart can
+            # wait for the next cycle after the broadcast finishes.
+            log(f"reconciled {stale} stale job(s); worker restart deferred (broadcast running)")
+        else:
+            log(f"reconciled {stale} stale job(s); restarting workers")
+            run(DOCKER, "compose", "restart", "worker", timeout=180)
     check_bot()
+
+
+def broadcast_running():
+    """True if an owner broadcast_job is currently executing (RQ started
+    registry). Checked inside the bot container, which has redis access."""
+    code = (
+        "from rq.registry import StartedJobRegistry;"
+        "from app.queue import q;"
+        "reg = StartedJobRegistry(queue=q());"
+        "print(any((j.func_name or '').endswith('broadcast_job')"
+        " for j in reg.get_jobs()))"
+    )
+    out = run(DOCKER, "compose", "exec", "-T", "bot", "python", "-c", code)
+    return out.splitlines()[-1].strip() == "True" if out else False
 
 STATE_PATH = "/opt/file-from-link/.watchdog_state.json"
 
