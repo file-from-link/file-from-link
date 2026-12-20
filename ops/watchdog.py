@@ -85,10 +85,13 @@ def broadcast_running():
     registry). Checked inside the bot container, which has redis access."""
     code = (
         "from rq.registry import StartedJobRegistry;"
+        "from rq.job import Job;"
         "from app.queue import q;"
         "reg = StartedJobRegistry(queue=q());"
+        "jobs = [Job.fetch(i, connection=q().connection)"
+        " for i in reg.get_job_ids()];"
         "print(any((j.func_name or '').endswith('broadcast_job')"
-        " for j in reg.get_jobs()))"
+        " for j in jobs))"
     )
     out = run(DOCKER, "compose", "exec", "-T", "bot", "python", "-c", code)
     return out.splitlines()[-1].strip() == "True" if out else False
