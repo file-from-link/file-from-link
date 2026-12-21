@@ -286,6 +286,7 @@ def _admin_kb(lang):
     return ReplyKeyboardMarkup([
         [t(lang, "btn_stats")],
         [t(lang, "btn_broadcast")],
+        [t(lang, "btn_sponsors")],
         [t(lang, "btn_exit_admin")]], resize_keyboard=True)
 def _admin_back_kb(lang):
     return ReplyKeyboardMarkup([[t(lang, "btn_back")]], resize_keyboard=True)
@@ -335,7 +336,7 @@ async def _admin_keyboard(u: Update, c: ContextTypes.DEFAULT_TYPE):
     # button tap re-enters the menu instead of falling through.
     st = ADMIN_STATE.get(chat)
     if not st:
-        if text in (t(lang, "btn_stats"), t(lang, "btn_broadcast"), t(lang, "btn_exit_admin")):
+        if text in (t(lang, "btn_stats"), t(lang, "btn_broadcast"), t(lang, "btn_sponsors"), t(lang, "btn_exit_admin")):
             ADMIN_STATE[chat] = {"stage": "menu"}
             st = ADMIN_STATE[chat]
         else:
@@ -348,6 +349,18 @@ async def _admin_keyboard(u: Update, c: ContextTypes.DEFAULT_TYPE):
         if text == t(lang, "btn_broadcast"):
             ADMIN_STATE[chat] = {"stage": "await_msg"}
             await u.effective_message.reply_text(t(lang, "broadcast_prompt"), reply_markup=_admin_back_kb(lang))
+            raise ApplicationHandlerStop
+        if text == t(lang, "btn_sponsors"):
+            ADMIN_STATE[chat] = {"stage": "await_sponsor"}
+            block = sponsor_block(lang)
+            if block:
+                await u.effective_message.reply_text(block, parse_mode="HTML")
+            await u.effective_message.reply_text(
+                "برای اضافه کردن اسپانسر این‌طوری بفرست:\n"
+                "<روز> @آیدی <اسم> | <پیام سفارشی>\n"
+                "مثال: 30 @barnamenevisichannel برنامه‌نویسی | اینجاییم تا با هم از برنامه‌نویسی بیشتر لذت ببریم\n\n"
+                "برای حذف: حذف @آیدی",
+                reply_markup=_admin_back_kb(lang))
             raise ApplicationHandlerStop
         if text == t(lang, "btn_exit_admin"):
             ADMIN_STATE.pop(chat, None)
@@ -380,6 +393,39 @@ async def _admin_keyboard(u: Update, c: ContextTypes.DEFAULT_TYPE):
             await u.effective_message.reply_text(t(lang, "admin_panel"), reply_markup=_admin_kb(lang))
             raise ApplicationHandlerStop
         await u.effective_message.reply_text(t(lang, "broadcast_confirm", n=len(db.all_user_ids())), reply_markup=_admin_confirm_kb(lang))
+        raise ApplicationHandlerStop
+    if stage == "await_sponsor":
+        if text == t(lang, "btn_back"):
+            ADMIN_STATE[chat] = {"stage": "menu"}
+            await u.effective_message.reply_text(t(lang, "admin_panel"), reply_markup=_admin_kb(lang))
+            raise ApplicationHandlerStop
+        if text.startswith("حذف "):
+            handle = text.split(None, 1)[1].strip()
+            sponsors = [s for s in _load_sponsors() if s.get("handle") != handle]
+            db.set_kv("sponsors", _json.dumps(sponsors, ensure_ascii=False))
+            await u.effective_message.reply_text("✅ حذف شد.", reply_markup=_admin_kb(lang))
+            ADMIN_STATE[chat] = {"stage": "menu"}
+            raise ApplicationHandlerStop
+        parts = text.split("|")
+        try:
+            head = parts[0].split()
+            days = int(head[0]); handle = head[1]; name = " ".join(head[2:]).strip()
+            tagline = parts[1].strip() if len(parts) > 1 else ""
+            if days <= 0 or not handle.startswith("@") or not name: raise ValueError
+        except (IndexError, ValueError):
+            await u.effective_message.reply_text(
+                "فرمت درست نیست. مثال:\n30 @barnamenevisichannel برنامه‌نویسی | پیام سفارشی",
+                reply_markup=_admin_back_kb(lang))
+            raise ApplicationHandlerStop
+        sponsors = [s for s in _load_sponsors() if s.get("handle") != handle]
+        sponsors.append({"name": name[:60], "tagline": tagline[:120],
+                         "handle": handle, "until": _time.time() + days * 86400})
+        db.set_kv("sponsors", _json.dumps(sponsors, ensure_ascii=False))
+        ADMIN_STATE[chat] = {"stage": "menu"}
+        await u.effective_message.reply_text(f"✅ اسپانسر برای {days} روز فعال شد:", reply_markup=_admin_kb(lang))
+        block = sponsor_block(lang)
+        if block:
+            await u.effective_message.reply_text(block, parse_mode="HTML", reply_markup=_admin_kb(lang))
         raise ApplicationHandlerStop
 async def stats_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
     if not OWNER_ID or u.effective_user.id != OWNER_ID:
