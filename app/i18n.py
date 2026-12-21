@@ -169,7 +169,7 @@ STRINGS = {
     "support_reply_prefix": "💬 پاسخ پشتیبانی:",
     "donate_button": "💙 حمایت",
     "donate_text": "💙 حمایت از File From Link\n\nاگه این ربات به دردت می‌خوره، می‌تونی داوطلبانه حمایتش کنی \u2014 همه‌چیز رایگان می‌مونه، هیچ اجباری نیست. روی هر آدرس بزن تا کپی بشه:\n\nTON\n<code>UQBF_lHUaChxVW1ALJOXAAxTezTh0wdnDpPPfYeHxghbaHir</code>\n\nEthereum &amp; EVM networks (Ethereum, BNB Smart Chain, Base, Arbitrum, Optimism, Polygon, Avalanche, Monad, Hyperliquid, Arc, Robinhood)\n<code>0x07b52D276215E77962F3C994B1C5c5E829D88231</code>\n\nSolana (SOL)\n<code>DcKQymDJstLBWZjLNrdFibtmGgax4YkJM52pmM2Si42G</code>\n\nBitcoin (BTC)\n<code>bc1plw30ju7p042yevgrdrjf27apskfpyczmf2g743u7e53wgurk4xhsjwczk3</code>\n\nLitecoin (LTC)\n<code>ltc1pq3gp6fsf7v4spph3dkz8jlml0cvw2g4l699qwzvsxkqmh4twm0lqc8yszu</code>\n\nBitcoin Cash (BCH)\n<code>qp09n7y2564urmc6ucrf80hvr8gv668gwckp0xxuq7</code>\n\nDogecoin (DOGE)\n<code>DBnhm3h44wDZCpMvBHULbwG87iMi2uf7gt</code>\n\nTron (TRX)\n<code>TGn5EoNHrLDdG57VvxH99V9HX6iQesbQac</code>\n\nBank Card (Iran) \u2014 Reza Shakeri\n<code>6219 8618 0808 5970</code>",
-    "support_block_header": "💙 این ربات با حمایت کاربراش زنده‌ست",
+    "support_block_header": "این ربات با حمایت کاربراش زنده‌ست ❤️",
     "sponsor_header": "🤝 اسپانسرهای ما — با حمایت از اون‌ها، از ادامه‌ی رایگان موندن ربات حمایت می‌کنید",
     "support_progress": "هزینه‌ی این ماه: {raised} از {goal} تومان جمع شده",
     "support_card_label": "کارت بانکی",
