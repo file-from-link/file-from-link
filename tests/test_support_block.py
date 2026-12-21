@@ -36,11 +36,11 @@ def _parsed(caption):
 
 def test_all_nine_addresses_present():
     _reset()
-    cap = build_caption("Some Video", "fa")
+    # addresses live in support_block (/donate), not the caption
+    cap = support_block("fa")
     assert len(PAYMENT_METHODS) == 9
     for label, addr in PAYMENT_METHODS:
         assert f"<code>{addr}</code>" in cap, addr
-    # card is last, after every wallet
     assert cap.index(PAYMENT_METHODS[-1][1]) > cap.index(PAYMENT_METHODS[-2][1])
 
 def test_addresses_match_donate_text():
@@ -81,11 +81,11 @@ def test_title_html_is_escaped():
 def test_progress_line_on_off():
     _reset()
     assert progress_line("fa") is None
-    assert "تومان" not in build_caption("T", "fa").split("\n")[2]
+    assert "تومان" not in build_caption("T", "fa")
     db.set_kv("support_raised", 1800000); db.set_kv("support_goal", 3000000)
     line = progress_line("fa")
     assert line == "هزینه‌ی این ماه: 1,800,000 از 3,000,000 تومان جمع شده", line
-    assert line in build_caption("T", "fa")
+    assert line in support_block("fa")
     # /setprogress off path: both keys deleted
     db.delete_kv("support_raised"); db.delete_kv("support_goal")
     assert progress_line("fa") is None
