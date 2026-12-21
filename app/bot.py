@@ -416,12 +416,12 @@ async def _admin_keyboard(u: Update, c: ContextTypes.DEFAULT_TYPE):
         if stage == "sponsor_tagline":
             data["tagline"] = text.strip()[:120]
             ADMIN_STATE[chat] = {"stage": "sponsor_handle", "data": data}
-            await u.effective_message.reply_text("آیدی کانال رو بفرست (مثل @barnamenevisichannel):", reply_markup=_admin_back_kb(lang))
+            await u.effective_message.reply_text("آیدی کانال یا لینک رو بفرست (مثل @barnamenevisichannel یا https://t.me/...):", reply_markup=_admin_back_kb(lang))
             raise ApplicationHandlerStop
         if stage == "sponsor_handle":
             handle = text.strip()
-            if not handle.startswith("@") or " " in handle:
-                await u.effective_message.reply_text("آیدی باید با @ شروع بشه و فاصله نداشته باشه. دوباره بفرست:", reply_markup=_admin_back_kb(lang))
+            if " " in handle or not handle.startswith(("@", "http://", "https://")):
+                await u.effective_message.reply_text("آیدی باید با @ شروع بشه یا لینک کامل باشه (https://...) و فاصله نداشته باشه. دوباره بفرست:", reply_markup=_admin_back_kb(lang))
                 raise ApplicationHandlerStop
             data["handle"] = handle
             ADMIN_STATE[chat] = {"stage": "sponsor_days", "data": data}

@@ -72,7 +72,14 @@ def sponsor_block(lang):
         head = html.escape(s["name"])
         if s.get("tagline"):
             head += " — " + html.escape(s["tagline"])
-        rows.append(head + "\n" + html.escape(s["handle"]))
+        handle = s["handle"]
+        if handle.startswith(("http://", "https://")):
+            # Sponsor gave a link instead of an @id (2026-12-21):
+            # show it as a tappable link.
+            rows.append(head + "\n" + f'<a href="{html.escape(handle, quote=True)}">'
+                        + html.escape(handle) + "</a>")
+        else:
+            rows.append(head + "\n" + html.escape(handle))
     return (tr(lang, "sponsor_header") + "\n<blockquote>"
             + "\n\n".join(rows) + "</blockquote>")
 
