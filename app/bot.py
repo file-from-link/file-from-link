@@ -17,7 +17,7 @@ from . import db
 from . import github as _github
 from . import gplay as _gplay
 from .i18n import LANGUAGES, t, fmt_label
-from .donations import progress_line, build_caption, sponsor_block, active_sponsors
+from .donations import progress_line, build_caption, sponsor_block, active_sponsors, share_button
 from .sender import send_file_id
 from .position_updates import position_loop
 from .downloader import probe_media
@@ -203,7 +203,7 @@ async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
                 await asyncio.to_thread(
                     send_file_id, u.effective_chat.id, row["kind"], row["file_id"],
                     build_caption(row.get("title") or "", lang, share_token=c.args[0]),
-                    parse_mode="HTML")
+                    parse_mode="HTML", reply_markup=share_button(lang, c.args[0]))
                 if not known_lang and not _is_owner(u):
                     # First contact via a share link: register the new
                     # user (so broadcasts/stats include them) and send

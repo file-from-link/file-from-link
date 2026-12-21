@@ -9,7 +9,7 @@ import httpx
 from .config import BOT_TOKEN, TELEGRAM_LIMIT, PUBLIC_DIR, PUBLIC_BASE_URL, S3_BUCKET, AWS_REGION, FILE_TTL_HOURS, BOT_API_BASE_URL
 from .i18n import t as tr
 from . import db
-from .donations import build_caption, support_block, share_button
+from .donations import build_caption, support_block, share_button, sponsor_block
 API = f"{BOT_API_BASE_URL or 'https://api.telegram.org/bot'}{BOT_TOKEN}"
 FILE_SEND_TIMEOUT = 1800  # a 1GB upload to Telegram DCs takes minutes
 def _retry_after_seconds(resp) -> int | None:
@@ -133,6 +133,9 @@ def _link_message(lang, title, size, url, direct_url):
              hours=FILE_TTL_HOURS, url=html.escape(url))
     if direct_url:
         msg += "\n" + tr(lang, "direct_link", url=html.escape(direct_url))
+    sponsor = sponsor_block(lang)
+    if sponsor:
+        msg += "\n\n" + sponsor
     return msg + "\n\n" + support_block(lang)
 def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str | None = None,
             share: tuple | None = None):
