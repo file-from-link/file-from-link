@@ -271,6 +271,11 @@ async def on_admin(u: Update, c: ContextTypes.DEFAULT_TYPE):
         BC_STATE[chat] = {"stage": "await_msg"}
         await q.edit_message_text(t(lang, "broadcast_prompt"),
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(t(lang, "btn_cancel"), callback_data="adm:cancel")]]))
+    elif action.startswith("delsponsor:"):
+        handle = action.split(":", 1)[1]
+        sponsors = [s for s in _load_sponsors() if s.get("handle") != handle]
+        db.set_kv("sponsors", _json.dumps(sponsors, ensure_ascii=False))
+        await q.edit_message_text(f"✅ اسپانسر {handle} حذف شد.")
     elif action == "cancel":
         BC_STATE.pop(chat, None)
         await q.edit_message_text(t(lang, "cancelled"), reply_markup=_admin_markup(lang))
@@ -351,16 +356,16 @@ async def _admin_keyboard(u: Update, c: ContextTypes.DEFAULT_TYPE):
             await u.effective_message.reply_text(t(lang, "broadcast_prompt"), reply_markup=_admin_back_kb(lang))
             raise ApplicationHandlerStop
         if text == t(lang, "btn_sponsors"):
-            ADMIN_STATE[chat] = {"stage": "await_sponsor"}
             block = sponsor_block(lang)
             if block:
-                await u.effective_message.reply_text(block, parse_mode="HTML")
+                rows = [[InlineKeyboardButton(f"🗑 حذف {s['handle']}",
+                          callback_data=f"adm:delsponsor:{s['handle']}")]
+                        for s in active_sponsors()]
+                await u.effective_message.reply_text(block, parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(rows) if rows else None)
+            ADMIN_STATE[chat] = {"stage": "sponsor_name"}
             await u.effective_message.reply_text(
-                "برای اضافه کردن اسپانسر این‌طوری بفرست:\n"
-                "<روز> @آیدی <اسم> | <پیام سفارشی>\n"
-                "مثال: 30 @barnamenevisichannel برنامه‌نویسی | اینجاییم تا با هم از برنامه‌نویسی بیشتر لذت ببریم\n\n"
-                "برای حذف: حذف @آیدی",
-                reply_markup=_admin_back_kb(lang))
+                "اسم کانال اسپانسر رو بفرست:", reply_markup=_admin_back_kb(lang))
             raise ApplicationHandlerStop
         if text == t(lang, "btn_exit_admin"):
             ADMIN_STATE.pop(chat, None)
@@ -394,39 +399,52 @@ async def _admin_keyboard(u: Update, c: ContextTypes.DEFAULT_TYPE):
             raise ApplicationHandlerStop
         await u.effective_message.reply_text(t(lang, "broadcast_confirm", n=len(db.all_user_ids())), reply_markup=_admin_confirm_kb(lang))
         raise ApplicationHandlerStop
-    if stage == "await_sponsor":
+    if stage and stage.startswith("sponsor_"):
         if text == t(lang, "btn_back"):
             ADMIN_STATE[chat] = {"stage": "menu"}
             await u.effective_message.reply_text(t(lang, "admin_panel"), reply_markup=_admin_kb(lang))
             raise ApplicationHandlerStop
-        if text.startswith("حذف "):
-            handle = text.split(None, 1)[1].strip()
-            sponsors = [s for s in _load_sponsors() if s.get("handle") != handle]
+        data = st.get("data") or {}
+        if stage == "sponsor_name":
+            if not text.strip():
+                await u.effective_message.reply_text("اسم کانال رو بفرست:", reply_markup=_admin_back_kb(lang))
+                raise ApplicationHandlerStop
+            data["name"] = text.strip()[:60]
+            ADMIN_STATE[chat] = {"stage": "sponsor_tagline", "data": data}
+            await u.effective_message.reply_text("توضیحات (پیام سفارشی) رو بفرست:", reply_markup=_admin_back_kb(lang))
+            raise ApplicationHandlerStop
+        if stage == "sponsor_tagline":
+            data["tagline"] = text.strip()[:120]
+            ADMIN_STATE[chat] = {"stage": "sponsor_handle", "data": data}
+            await u.effective_message.reply_text("آیدی کانال رو بفرست (مثل @barnamenevisichannel):", reply_markup=_admin_back_kb(lang))
+            raise ApplicationHandlerStop
+        if stage == "sponsor_handle":
+            handle = text.strip()
+            if not handle.startswith("@") or " " in handle:
+                await u.effective_message.reply_text("آیدی باید با @ شروع بشه و فاصله نداشته باشه. دوباره بفرست:", reply_markup=_admin_back_kb(lang))
+                raise ApplicationHandlerStop
+            data["handle"] = handle
+            ADMIN_STATE[chat] = {"stage": "sponsor_days", "data": data}
+            await u.effective_message.reply_text("زمان به روز رو بفرست (مثلاً 30):", reply_markup=_admin_back_kb(lang))
+            raise ApplicationHandlerStop
+        if stage == "sponsor_days":
+            try:
+                days = int(text.strip().replace(",", ""))
+                if days <= 0: raise ValueError
+            except ValueError:
+                await u.effective_message.reply_text("فقط عدد روز رو بفرست (مثلاً 30):", reply_markup=_admin_back_kb(lang))
+                raise ApplicationHandlerStop
+            sponsors = [s for s in _load_sponsors() if s.get("handle") != data["handle"]]
+            sponsors.append({"name": data["name"], "tagline": data.get("tagline", ""),
+                             "handle": data["handle"],
+                             "until": _time.time() + days * 86400})
             db.set_kv("sponsors", _json.dumps(sponsors, ensure_ascii=False))
-            await u.effective_message.reply_text("✅ حذف شد.", reply_markup=_admin_kb(lang))
             ADMIN_STATE[chat] = {"stage": "menu"}
+            await u.effective_message.reply_text(f"✅ اسپانسر برای {days} روز فعال شد:", reply_markup=_admin_kb(lang))
+            block = sponsor_block(lang)
+            if block:
+                await u.effective_message.reply_text(block, parse_mode="HTML", reply_markup=_admin_kb(lang))
             raise ApplicationHandlerStop
-        parts = text.split("|")
-        try:
-            head = parts[0].split()
-            days = int(head[0]); handle = head[1]; name = " ".join(head[2:]).strip()
-            tagline = parts[1].strip() if len(parts) > 1 else ""
-            if days <= 0 or not handle.startswith("@") or not name: raise ValueError
-        except (IndexError, ValueError):
-            await u.effective_message.reply_text(
-                "فرمت درست نیست. مثال:\n30 @barnamenevisichannel برنامه‌نویسی | پیام سفارشی",
-                reply_markup=_admin_back_kb(lang))
-            raise ApplicationHandlerStop
-        sponsors = [s for s in _load_sponsors() if s.get("handle") != handle]
-        sponsors.append({"name": name[:60], "tagline": tagline[:120],
-                         "handle": handle, "until": _time.time() + days * 86400})
-        db.set_kv("sponsors", _json.dumps(sponsors, ensure_ascii=False))
-        ADMIN_STATE[chat] = {"stage": "menu"}
-        await u.effective_message.reply_text(f"✅ اسپانسر برای {days} روز فعال شد:", reply_markup=_admin_kb(lang))
-        block = sponsor_block(lang)
-        if block:
-            await u.effective_message.reply_text(block, parse_mode="HTML", reply_markup=_admin_kb(lang))
-        raise ApplicationHandlerStop
 async def stats_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
     if not OWNER_ID or u.effective_user.id != OWNER_ID:
         return  # owner-only: silent for everyone else
