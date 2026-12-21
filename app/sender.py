@@ -136,7 +136,7 @@ def _link_message(lang, title, size, url, direct_url):
     sponsor = sponsor_block(lang)
     if sponsor:
         msg += "\n\n" + sponsor
-    return msg + "\n\n" + support_block(lang)
+    return msg
 def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str | None = None,
             share: tuple | None = None):
     """Send a finished file; returns (kind, file_id). kind is the media

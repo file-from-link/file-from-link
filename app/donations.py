@@ -112,16 +112,19 @@ def build_caption(title, lang, share_token=None):
     CAPTION_LIMIT."""
     # 2026-12-21 (Reza): no footer line and no share link in the
     # caption — sharing is a green inline button under the file.
-    tail = ""
-    sponsor = sponsor_block(lang)
-    if sponsor:
-        tail += sponsor + "\n\n"
-    tail += support_block(lang)
+    # 2026-12-21 (Reza): donation block removed from the caption so
+    # sponsors stand out; /donate and the support button remain.
+    tail = sponsor_block(lang) or ""
     title = (title or "").strip()
     if re.fullmatch(r"Video by .+", title):
         title = ""  # X extractor placeholder title, not a real title
     if not title:
         return tail
+    if not tail:
+        budget = CAPTION_LIMIT
+        if len(title) > budget:
+            title = title[:budget - 1].rstrip() + "…"
+        return html.escape(title)
     budget = CAPTION_LIMIT - _parsed_len(tail) - 2  # blank line after title
     if len(title) > budget:
         title = title[:max(0, budget - 1)].rstrip() + "…"

@@ -51,28 +51,23 @@ def test_addresses_match_donate_text():
         for label, addr in PAYMENT_METHODS:
             assert addr in text, (lang, addr)
 
-def test_expandable_blockquote_and_structure():
+def test_caption_has_no_donation_block():
+    # 2026-12-21 (Reza): donation block removed from caption so
+    # sponsors stand out. support_block() itself still exists for
+    # /donate.
     _reset()
     cap = build_caption("My Title", "en")
-    lines = cap.split("\n")
-    assert lines[0] == "My Title"
-    assert lines[1] == ""  # blank line between title and support block
-    assert lines[2] == t("en", "support_block_header")
-    assert t("en", "footer") not in cap  # footer removed 2026-12-21
-    assert "<blockquote expandable>" in cap and cap.rstrip().endswith("</blockquote>")
-    # header stays OUTSIDE (above) the collapsed quote
-    assert cap.index(t("en", "support_block_header")) < cap.index("<blockquote expandable>")
+    assert cap == "My Title"
+    assert t("en", "support_block_header") not in cap
+    assert "<blockquote expandable>" in support_block("en")
 
-def test_long_title_truncated_block_intact():
+def test_long_title_truncated():
     _reset()
-    db.set_kv("support_raised", 1800000); db.set_kv("support_goal", 3000000)
     cap = build_caption("x" * 2000, "fa")
     assert len(_parsed(cap)) <= 1000, len(_parsed(cap))
-    assert "…" in cap.split("\n")[0]
+    assert "…" in cap
     for label, addr in PAYMENT_METHODS:
-        assert addr in cap, addr
-    assert t("fa", "footer") not in cap
-    assert "1,800,000" in cap and "3,000,000" in cap
+        assert addr not in cap, addr
 
 def test_title_html_is_escaped():
     _reset()
@@ -122,20 +117,16 @@ def test_caption_all_languages():
     db.set_kv("support_raised", 1800000); db.set_kv("support_goal", 3000000)
     for lang in LANGUAGES:
         cap = build_caption("Title", lang)
-        assert t(lang, "footer") not in cap, lang
-        assert t(lang, "support_block_header") in cap, lang
-        assert t(lang, "support_card_label") in cap, lang
-        assert "1,800,000" in cap and "3,000,000" in cap, lang
+        assert cap == "Title", lang
+        assert t(lang, "support_block_header") not in cap, lang
         assert len(_parsed(cap)) <= 1000, lang
         for label, addr in PAYMENT_METHODS:
-            assert addr in cap, (lang, addr)
+            assert addr not in cap, (lang, addr)
 
 def test_empty_title_omits_title_line():
     _reset()
-    cap = build_caption("", "en")
-    assert cap.split("\n")[0] == t("en", "support_block_header")
-    cap = build_caption(None, "en")
-    assert cap.split("\n")[0] == t("en", "support_block_header")
+    assert build_caption("", "en") == ""
+    assert build_caption(None, "en") == ""
     cap = build_caption("Video by @someone", "en")
     assert "Video by" not in cap  # X placeholder title dropped
 

@@ -43,7 +43,7 @@ def test_block_format_open_blockquote():
     assert "برنامه‌نویسی — اینجاییم" in block
     assert "@barnamenevisichannel" in block and "@s2" in block
     cap = build_caption("Video", "fa")
-    assert cap.index("اسپانسرهای ما") < cap.index("حمایت کاربراش")
+    assert "حمایت کاربراش" not in cap  # donation block removed 2026-12-21
 
 def test_expired_sponsor_hidden():
     _reset()
