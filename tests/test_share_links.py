@@ -70,7 +70,7 @@ def test_share_is_green_button_not_caption():
     assert share_url(token) not in cap  # link lives on the button now
     btn = share_button("fa", token)
     b = btn["inline_keyboard"][0][0]
-    assert b["url"] == share_url(token) and b["style"] == "success"
+    assert b["url"].startswith("https://t.me/share/url?url=") and b["style"] == "success"
     assert "اشتراک‌گذاری" in b["text"]
     assert share_button("fa", None) is None
     assert len(_parsed(cap)) <= 1000
@@ -86,7 +86,7 @@ def test_caption_all_languages_with_share():
     for lang in LANGUAGES:
         cap = build_caption("x" * 2000, lang, share_token=token)
         assert share_url(token) not in cap, lang
-        assert share_button(lang, token)["inline_keyboard"][0][0]["url"] == share_url(token)
+        assert share_button(lang, token)["inline_keyboard"][0][0]["url"].startswith("https://t.me/share/url?url=")
         assert len(_parsed(cap)) <= 1000, (lang, len(_parsed(cap)))
 
 def test_i18n_keys_all_languages():

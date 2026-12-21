@@ -126,8 +126,15 @@ def share_button(lang, token):
     share link, attached under the delivered file."""
     if not token:
         return None
+    # t.me/share/url opens Telegram's native share picker (choose a
+    # chat/person) instead of restarting the bot in the same chat.
+    import urllib.parse
+    link = share_url(token)
+    text = tr(lang, "share_text")
+    url = ("https://t.me/share/url?url=" + urllib.parse.quote(link, safe="")
+           + "&text=" + urllib.parse.quote(text, safe=""))
     return {"inline_keyboard": [[{
         "text": tr(lang, "share_button"),
-        "url": share_url(token),
+        "url": url,
         "style": "success",
     }]]}
