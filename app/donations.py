@@ -103,17 +103,31 @@ def build_caption(title, lang, share_token=None):
     user-controlled part and is escaped; it is truncated (never the
     footer, share line or block) so the parsed length stays within
     CAPTION_LIMIT."""
-    tail = f"{tr(lang, 'footer')}\n\n"
-    if share_token:
-        tail += tr(lang, "share_line", url=share_url(share_token)) + "\n\n"
+    # 2026-12-21 (Reza): no footer line and no share link in the
+    # caption — sharing is a green inline button under the file.
+    tail = ""
     sponsor = sponsor_block(lang)
     if sponsor:
         tail += sponsor + "\n\n"
     tail += support_block(lang)
     title = (title or "").strip()
+    if re.fullmatch(r"Video by .+", title):
+        title = ""  # X extractor placeholder title, not a real title
     if not title:
         return tail
-    budget = CAPTION_LIMIT - _parsed_len(tail) - 1  # newline after the title
+    budget = CAPTION_LIMIT - _parsed_len(tail) - 2  # blank line after title
     if len(title) > budget:
         title = title[:max(0, budget - 1)].rstrip() + "…"
-    return f"{html.escape(title)}\n{tail}"
+    return f"{html.escape(title)}\n\n{tail}"
+
+
+def share_button(lang, token):
+    """Green inline share button (Bot API style=success) carrying the
+    share link, attached under the delivered file."""
+    if not token:
+        return None
+    return {"inline_keyboard": [[{
+        "text": tr(lang, "share_button"),
+        "url": share_url(token),
+        "style": "success",
+    }]]}

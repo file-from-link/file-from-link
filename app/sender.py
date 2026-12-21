@@ -9,7 +9,7 @@ import httpx
 from .config import BOT_TOKEN, TELEGRAM_LIMIT, PUBLIC_DIR, PUBLIC_BASE_URL, S3_BUCKET, AWS_REGION, FILE_TTL_HOURS, BOT_API_BASE_URL
 from .i18n import t as tr
 from . import db
-from .donations import build_caption, support_block
+from .donations import build_caption, support_block, share_button
 API = f"{BOT_API_BASE_URL or 'https://api.telegram.org/bot'}{BOT_TOKEN}"
 FILE_SEND_TIMEOUT = 1800  # a 1GB upload to Telegram DCs takes minutes
 def _retry_after_seconds(resp) -> int | None:
@@ -94,12 +94,14 @@ def send_document_file(chat_id, path: Path, caption: str = "", parse_mode=None):
     with path.open("rb") as f:
         return tg("sendDocument", chat_id=chat_id, document=(path.name, f),
                   **_caption_kw(caption, parse_mode))
-def send_animation(chat_id, path: Path, caption: str = "", parse_mode=None):
+def send_animation(chat_id, path: Path, caption: str = "", parse_mode=None, reply_markup=None):
     """Animation send: a muted looping MP4 or a real .gif file (sendAnimation)."""
     extra = _probe_video(path)
     with path.open("rb") as f:
+        kw = {}
+        if reply_markup: kw["reply_markup"] = json.dumps(reply_markup)
         return tg("sendAnimation", chat_id=chat_id, timeout=FILE_SEND_TIMEOUT, animation=(path.name, f), **extra,
-                  **_caption_kw(caption, parse_mode))
+                  **_caption_kw(caption, parse_mode), **kw)
 def result_file_id(resp, kind):
     """The file_id of a just-sent message, or None. Telegram puts it
     under result[video|audio|document|animation|photo].file_id; photos
@@ -112,15 +114,17 @@ def result_file_id(resp, kind):
         return r[kind]["file_id"]
     except Exception:
         return None
-def send_file_id(chat_id, kind, file_id, caption: str = "", parse_mode=None):
+def send_file_id(chat_id, kind, file_id, caption: str = "", parse_mode=None, reply_markup=None):
     """Re-send a file Telegram already has, by file_id — no upload.
     kind is one of video/audio/document/animation (the method it was
     first sent with; a file_id is only reusable through its own kind)."""
     method, field = {"video": ("sendVideo", "video"), "audio": ("sendAudio", "audio"),
                      "document": ("sendDocument", "document"),
                      "animation": ("sendAnimation", "animation")}[kind]
+    kw = {}
+    if reply_markup: kw["reply_markup"] = json.dumps(reply_markup)
     return tg(method, chat_id=chat_id, timeout=FILE_SEND_TIMEOUT,
-              **{field: file_id}, **_caption_kw(caption, parse_mode))
+              **{field: file_id}, **_caption_kw(caption, parse_mode), **kw)
 def _link_message(lang, title, size, url, direct_url):
     """Hosted-link fallback text (HTML): the too-big notice, footer
     and support block. Title and URLs are user/source-controlled and
@@ -129,7 +133,7 @@ def _link_message(lang, title, size, url, direct_url):
              hours=FILE_TTL_HOURS, url=html.escape(url))
     if direct_url:
         msg += "\n" + tr(lang, "direct_link", url=html.escape(direct_url))
-    return msg + "\n" + tr(lang, "footer") + "\n" + support_block(lang)
+    return msg + "\n\n" + support_block(lang)
 def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str | None = None,
             share: tuple | None = None):
     """Send a finished file; returns (kind, file_id). kind is the media
@@ -153,8 +157,11 @@ def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str |
             try: token = db.create_share_link(share[0], share[1], title or path.name, lang)
             except Exception: token = None  # never fail a delivery over the share link
         caption = build_caption(title or path.name, lang, share_token=token)
+        kw = {}
+        btn = share_button(lang, token)
+        if btn: kw["reply_markup"] = json.dumps(btn)
         with path.open("rb") as f:
-            resp = tg(method, chat_id=chat_id, caption=caption, parse_mode="HTML", timeout=FILE_SEND_TIMEOUT, **extra, **{field:(path.name, f)})
+            resp = tg(method, chat_id=chat_id, caption=caption, parse_mode="HTML", timeout=FILE_SEND_TIMEOUT, **extra, **kw, **{field:(path.name, f)})
         file_id = result_file_id(resp, kind)
         if token and file_id:
             try: db.attach_share_file(token, file_id, kind)

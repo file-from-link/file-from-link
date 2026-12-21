@@ -21,7 +21,7 @@ _fake_httpx.Client = _FakeClient
 sys.modules.setdefault("httpx", _fake_httpx)
 
 from app import db
-from app.donations import build_caption, share_url
+from app.donations import build_caption, share_button, share_url
 from app.i18n import LANGUAGES, t
 
 def _reset():
@@ -63,15 +63,16 @@ def test_expiry_30_days():
     assert db.expired_share_url(token) == "https://example.com/v"
     assert db.expired_share_url("s_doesnotexist00") is None
 
-def test_caption_has_share_section():
+def test_share_is_green_button_not_caption():
     _reset()
     token = db.create_share_link("https://example.com/v", "best", "My Video", "fa")
     cap = build_caption("My Video", "fa", share_token=token)
-    assert share_url(token) in cap
-    assert "لینک اشتراک‌گذاری" in cap
-    # order: footer, then share section, then support block
-    assert cap.index(t("fa", "footer")) < cap.index(share_url(token)) \
-        < cap.index(t("fa", "support_block_header"))
+    assert share_url(token) not in cap  # link lives on the button now
+    btn = share_button("fa", token)
+    b = btn["inline_keyboard"][0][0]
+    assert b["url"] == share_url(token) and b["style"] == "success"
+    assert "اشتراک‌گذاری" in b["text"]
+    assert share_button("fa", None) is None
     assert len(_parsed(cap)) <= 1000
 
 def test_caption_without_token_unchanged():
@@ -84,7 +85,8 @@ def test_caption_all_languages_with_share():
     token = db.create_share_link("https://example.com/v", "best", "T", "en")
     for lang in LANGUAGES:
         cap = build_caption("x" * 2000, lang, share_token=token)
-        assert share_url(token) in cap, lang
+        assert share_url(token) not in cap, lang
+        assert share_button(lang, token)["inline_keyboard"][0][0]["url"] == share_url(token)
         assert len(_parsed(cap)) <= 1000, (lang, len(_parsed(cap)))
 
 def test_i18n_keys_all_languages():

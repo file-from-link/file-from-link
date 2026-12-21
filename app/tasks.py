@@ -5,7 +5,7 @@ from pathlib import Path
 from . import db
 from .downloader import download, DownloadError, get_direct_url, resolve_stream_match
 from .sender import deliver, send_text, edit_text, edit_caption, send_document_file, copy_message, send_animation, send_file_id, result_file_id, tg
-from .donations import build_caption, sponsor_block
+from .donations import build_caption, sponsor_block, share_button
 from .widget import set_status
 from .gif import to_animation, to_gif, probe_video, CONVERT_MAX_SECONDS
 from .config import DOWNLOAD_DIR, TELEGRAM_LIMIT, JOB_TIMEOUT
@@ -73,7 +73,7 @@ def process_job(job_id: str, status_message_id: int | None = None):
                     token = None  # never fail a delivery over the share link
                 send_file_id(chat_id, cached["kind"], cached["file_id"],
                              build_caption(cached["title"] or "", lang, share_token=token),
-                             parse_mode="HTML")
+                             parse_mode="HTML", reply_markup=share_button(lang, token))
                 # Served from the file_id cache: record it so the
                 # dashboard can show a daily cache-hit rate. Set only
                 # here, after the send succeeded — a dead file_id takes
@@ -106,7 +106,7 @@ def process_job(job_id: str, status_message_id: int | None = None):
                 except Exception: token = None
                 resp = send_animation(chat_id, path,
                                       build_caption(meta.get("title", ""), lang, share_token=token),
-                                      parse_mode="HTML")
+                                      parse_mode="HTML", reply_markup=share_button(lang, token))
                 send_kind, file_id = "animation", result_file_id(resp, "animation")
                 if token and file_id:
                     try: db.attach_share_file(token, file_id, send_kind)
@@ -202,22 +202,21 @@ def _deliver_extras(chat_id, job_id, meta, lang):
     """User-requested extras: the video's full description and its
     subtitles (fa/en incl. auto-captions), sent after the file itself.
     Best-effort only — a failure here never fails the job."""
-    footer = tr(lang, "footer")
     desc = (meta.get("description") or "").strip()
     if len(desc) > 30:
         try:
             header = tr(lang, "description")
             if len(desc) <= 3500:
-                send_text(chat_id, f"{header}\n\n{desc}\n\n{footer}")
+                send_text(chat_id, f"{header}\n\n{desc}")
             else:
                 f = Path(DOWNLOAD_DIR) / job_id / "description.txt"
                 f.write_text(desc, encoding="utf-8")
-                send_document_file(chat_id, f, f"{header}\n{footer}")
+                send_document_file(chat_id, f, header)
         except Exception:
             pass
     for sub in meta.get("subtitles") or []:
         try:
-            send_document_file(chat_id, Path(sub), footer)
+            send_document_file(chat_id, Path(sub), "")
         except Exception:
             pass
 

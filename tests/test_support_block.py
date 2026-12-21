@@ -56,9 +56,9 @@ def test_expandable_blockquote_and_structure():
     cap = build_caption("My Title", "en")
     lines = cap.split("\n")
     assert lines[0] == "My Title"
-    assert lines[1] == t("en", "footer")
-    assert lines[2] == ""  # blank line between footer and support block
-    assert lines[3] == t("en", "support_block_header")
+    assert lines[1] == ""  # blank line between title and support block
+    assert lines[2] == t("en", "support_block_header")
+    assert t("en", "footer") not in cap  # footer removed 2026-12-21
     assert "<blockquote expandable>" in cap and cap.rstrip().endswith("</blockquote>")
     # header stays OUTSIDE (above) the collapsed quote
     assert cap.index(t("en", "support_block_header")) < cap.index("<blockquote expandable>")
@@ -71,7 +71,7 @@ def test_long_title_truncated_block_intact():
     assert "…" in cap.split("\n")[0]
     for label, addr in PAYMENT_METHODS:
         assert addr in cap, addr
-    assert t("fa", "footer") in cap
+    assert t("fa", "footer") not in cap
     assert "1,800,000" in cap and "3,000,000" in cap
 
 def test_title_html_is_escaped():
@@ -122,7 +122,7 @@ def test_caption_all_languages():
     db.set_kv("support_raised", 1800000); db.set_kv("support_goal", 3000000)
     for lang in LANGUAGES:
         cap = build_caption("Title", lang)
-        assert t(lang, "footer") in cap, lang
+        assert t(lang, "footer") not in cap, lang
         assert t(lang, "support_block_header") in cap, lang
         assert t(lang, "support_card_label") in cap, lang
         assert "1,800,000" in cap and "3,000,000" in cap, lang
@@ -133,9 +133,11 @@ def test_caption_all_languages():
 def test_empty_title_omits_title_line():
     _reset()
     cap = build_caption("", "en")
-    assert cap.split("\n")[0] == t("en", "footer")
+    assert cap.split("\n")[0] == t("en", "support_block_header")
     cap = build_caption(None, "en")
-    assert cap.split("\n")[0] == t("en", "footer")
+    assert cap.split("\n")[0] == t("en", "support_block_header")
+    cap = build_caption("Video by @someone", "en")
+    assert "Video by" not in cap  # X placeholder title dropped
 
 def test_support_block_has_no_user_text():
     # The block is header + progress + fixed addresses only; with no
