@@ -5,7 +5,7 @@ from pathlib import Path
 from . import db
 from .downloader import download, DownloadError, get_direct_url, resolve_stream_match
 from .sender import deliver, send_text, edit_text, edit_caption, send_document_file, copy_message, send_animation, send_file_id, result_file_id, tg
-from .donations import build_caption
+from .donations import build_caption, sponsor_block
 from .widget import set_status
 from .gif import to_animation, to_gif, probe_video, CONVERT_MAX_SECONDS
 from .config import DOWNLOAD_DIR, TELEGRAM_LIMIT, JOB_TIMEOUT
@@ -156,12 +156,12 @@ def process_job(job_id: str, status_message_id: int | None = None):
         err = _err_text(e)
         db.update_job(job_id, status="failed", error=err)
         if status_message_id and kind == "widget": set_status(chat_id, status_message_id, kind, "failed", tr(lang, "failed", error=err))
-        send_text(chat_id, tr(lang, "failed", error=err))
+        _t, _pm = _fail_text(lang, tr(lang, "failed", error=err)); send_text(chat_id, _t, parse_mode=_pm)
     except Exception as e:
         log.error("job %s failed (%s): %r", job_id, type(e).__name__, e)
         db.update_job(job_id, status="failed", error=_err_text(e)[:500])
         if status_message_id and kind == "widget": set_status(chat_id, status_message_id, kind, "failed", tr(lang, "failed_generic"))
-        send_text(chat_id, tr(lang, "failed_generic"))
+        _t, _pm = _fail_text(lang, tr(lang, "failed_generic")); send_text(chat_id, _t, parse_mode=_pm)
     finally:
         shutil.rmtree(DOWNLOAD_DIR/job_id, ignore_errors=True)
 
@@ -220,6 +220,16 @@ def _deliver_extras(chat_id, job_id, meta, lang):
             send_document_file(chat_id, Path(sub), footer)
         except Exception:
             pass
+
+def _fail_text(lang, text):
+    """Failure message + sponsor block (HTML) when a sponsor is
+    active — failed downloads count as sponsor impressions too
+    (Reza 2026-12-20). Returns (text, parse_mode)."""
+    block = sponsor_block(lang)
+    if not block:
+        return text, None
+    import html as _html
+    return _html.escape(text) + "\n\n" + block, "HTML"
 
 def broadcast_job(owner_chat_id, from_chat_id, message_id, status_message_id, lang="en"):
     """Owner broadcast: copy one message to every known user.

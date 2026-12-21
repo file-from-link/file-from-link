@@ -79,7 +79,7 @@ def test_process_job_keeps_real_message():
 
 
 def test_downloader_empty_ytdlp_error_keeps_type_name():
-    def fake_extract(url, choice, job_id, on_progress, client=None, force_best=False):
+    def fake_extract(url, choice, job_id, on_progress, client=None, force_best=False, proxy_override=None):
         raise yt_dlp.utils.DownloadError("")
     orig = dl._extract_once
     dl._extract_once = fake_extract

@@ -142,7 +142,7 @@ def test_sender_non_429_raises_immediately():
 
 def test_no_output_file_retries_with_best_format():
     calls = []
-    def fake_extract(url, choice, job_id, on_progress, client=None, force_best=False):
+    def fake_extract(url, choice, job_id, on_progress, client=None, force_best=False, proxy_override=None):
         calls.append((choice, force_best))
         if len(calls) == 1:
             raise DownloadError("no output file")
@@ -160,7 +160,7 @@ def test_no_output_file_retries_with_best_format():
 
 def test_other_download_errors_are_not_retried():
     calls = []
-    def fake_extract(url, choice, job_id, on_progress, client=None, force_best=False):
+    def fake_extract(url, choice, job_id, on_progress, client=None, force_best=False, proxy_override=None):
         calls.append(force_best)
         raise DownloadError("boom")
     orig = dl._extract_once

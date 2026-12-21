@@ -11,7 +11,7 @@ with no goal set, the progress line is omitted.
 NOTE: app/i18n.py's donate_text (the /donate message) mirrors these
 same addresses in prose form — keep the two in sync when an address
 changes."""
-import html, re
+import html, json, re, time
 from . import db
 from .i18n import t as tr
 
@@ -46,6 +46,36 @@ def progress_line(lang):
         return None
     return tr(lang, "support_progress", raised=f"{raised:,}", goal=f"{goal:,}")
 
+def active_sponsors():
+    """Unexpired sponsors from kv `sponsors` (JSON list of
+    {name, tagline, handle, until}). Owner-managed via /addsponsor;
+    read at call time so workers pick changes up without a restart,
+    and expired entries hide themselves so a trial cannot overrun."""
+    try:
+        items = json.loads(db.get_kv("sponsors") or "[]")
+    except (TypeError, ValueError):
+        return []
+    now = time.time()
+    return [s for s in items if isinstance(s, dict) and s.get("name")
+            and s.get("handle") and float(s.get("until") or 0) > now]
+
+def sponsor_block(lang):
+    """Sponsor block (HTML, open blockquote per Reza 2026-12-21):
+    header + one entry per sponsor, name — tagline / @handle.
+    None when no sponsor is active. Sponsor text is owner-entered
+    but still escaped."""
+    sponsors = active_sponsors()
+    if not sponsors:
+        return None
+    rows = []
+    for s in sponsors:
+        head = html.escape(s["name"])
+        if s.get("tagline"):
+            head += " — " + html.escape(s["tagline"])
+        rows.append(head + "\n" + html.escape(s["handle"]))
+    return (tr(lang, "sponsor_header") + "\n<blockquote>"
+            + "\n\n".join(rows) + "</blockquote>")
+
 def support_block(lang):
     """Header + optional progress + collapsed address list (HTML).
     Everything here is ours (i18n strings, fixed addresses) — no
@@ -76,6 +106,9 @@ def build_caption(title, lang, share_token=None):
     tail = f"{tr(lang, 'footer')}\n\n"
     if share_token:
         tail += tr(lang, "share_line", url=share_url(share_token)) + "\n\n"
+    sponsor = sponsor_block(lang)
+    if sponsor:
+        tail += sponsor + "\n\n"
     tail += support_block(lang)
     title = (title or "").strip()
     if not title:

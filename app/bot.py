@@ -17,7 +17,7 @@ from . import db
 from . import github as _github
 from . import gplay as _gplay
 from .i18n import LANGUAGES, t, fmt_label
-from .donations import progress_line, build_caption
+from .donations import progress_line, build_caption, sponsor_block, active_sponsors
 from .sender import send_file_id
 from .position_updates import position_loop
 from .downloader import probe_media
@@ -414,6 +414,54 @@ async def setprogress_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
         return
     db.set_kv("support_raised", raised); db.set_kv("support_goal", goal)
     await u.message.reply_text("✅ " + (progress_line(lang) or ""))
+def _load_sponsors():
+    try:
+        items = _json.loads(db.get_kv("sponsors") or "[]")
+    except (TypeError, ValueError):
+        items = []
+    return [s for s in items if isinstance(s, dict)]
+
+async def addsponsor_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    """Owner-only: /addsponsor <days> @handle <name> | <tagline>.
+    Sponsor shows in every caption + under failure messages until
+    <days> pass, then hides itself."""
+    if not _is_owner(u): return
+    raw = (u.message.text or "").split(None, 1)
+    parts = raw[1].split("|") if len(raw) > 1 else []
+    try:
+        head = parts[0].split()
+        days = int(head[0]); handle = head[1]; name = " ".join(head[2:]).strip()
+        tagline = parts[1].strip() if len(parts) > 1 else ""
+        if days <= 0 or not handle.startswith("@") or not name: raise ValueError
+    except (IndexError, ValueError):
+        await u.message.reply_text("استفاده: /addsponsor <روز> @آیدی <اسم> | <پیام سفارشی>")
+        return
+    sponsors = [s for s in _load_sponsors() if s.get("handle") != handle]
+    sponsors.append({"name": name[:60], "tagline": tagline[:120],
+                     "handle": handle, "until": _time.time() + days * 86400})
+    db.set_kv("sponsors", _json.dumps(sponsors, ensure_ascii=False))
+    await u.message.reply_text(f"✅ اسپانسر برای {days} روز فعال شد:", parse_mode=None)
+    block = sponsor_block("fa")
+    if block:
+        await u.message.reply_text(block, parse_mode="HTML")
+
+async def delsponsor_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    """Owner-only: /delsponsor @handle"""
+    if not _is_owner(u): return
+    handle = (c.args or [""])[0]
+    sponsors = [s for s in _load_sponsors() if s.get("handle") != handle]
+    db.set_kv("sponsors", _json.dumps(sponsors, ensure_ascii=False))
+    await u.message.reply_text("✅ حذف شد." if handle else "استفاده: /delsponsor @آیدی")
+
+async def sponsors_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    """Owner-only: list active sponsors as users see them."""
+    if not _is_owner(u): return
+    block = sponsor_block("fa")
+    if not block:
+        await u.message.reply_text("اسپانسر فعالی نیست.")
+        return
+    await u.message.reply_text(block, parse_mode="HTML")
+
 async def language_cmd(u: Update, c: ContextTypes.DEFAULT_TYPE):
     lang = lang_of(u) or "en"
     await u.message.reply_text(t(lang, "choose_language"), reply_markup=lang_markup())
@@ -829,6 +877,9 @@ def main():
     app.add_handler(CommandHandler("stats", stats_cmd))
     app.add_handler(CommandHandler("admin", admin_cmd))
     app.add_handler(CommandHandler("setprogress", setprogress_cmd))
+    app.add_handler(CommandHandler("addsponsor", addsponsor_cmd))
+    app.add_handler(CommandHandler("delsponsor", delsponsor_cmd))
+    app.add_handler(CommandHandler("sponsors", sponsors_cmd))
     app.add_handler(CallbackQueryHandler(on_admin, pattern=r"^adm:"))
     app.add_handler(MessageHandler(filters.ALL & ~filters.COMMAND, _admin_keyboard), group=-1)
     app.add_handler(CallbackQueryHandler(on_lang_pick, pattern=r"^lang:"))
