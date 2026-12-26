@@ -74,15 +74,11 @@ def fetch_profile_pic(username: str) -> bytes:
         try:
             html = httpx.get(f"https://www.instagram.com/{username}/",
                              headers={**_UA, **cookies}, timeout=20, follow_redirects=True, proxy=_PROXY).text
-            # og:image is only s150x150 and its signed CDN URL rejects
-            # size rewrites (403); the page JSON carries profile_pic_url_hd
-            # (s320x320) — prefer it.
-            m = re.search(r'profile_pic_url_hd":"([^"]+)"', html)
-            if m:
-                pic_url = m.group(1).replace("\\/", "/").replace("\\u0026", "&")
-            else:
-                m = re.search(r'property="og:image" content="([^"]+)"', html)
-                if m: pic_url = m.group(1).replace("&amp;", "&")
+            # og:image only (s150x150). Do NOT use profile_pic_url_hd
+            # from the page JSON: that is the VIEWER's own picture,
+            # identical for every profile (verified 2026-12-26).
+            m = re.search(r'property="og:image" content="([^"]+)"', html)
+            if m: pic_url = m.group(1).replace("&amp;", "&")
         except Exception:
             pass
     if not pic_url: raise RuntimeError("profile picture not found")
