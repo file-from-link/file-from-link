@@ -23,6 +23,18 @@ from . import cobalt as _cobalt
 from .utils import format_selector, is_spotify, is_apple_music, classify_url, IMAGE_EXTS, FILE_EXTS, is_video_choice
 class DownloadError(Exception): pass
 
+def _cookie_copy(path: str) -> str:
+    """yt-dlp rewrites the cookiefile with its own jar on exit, which
+    destroyed the Instagram sessionid in /data/ig_cookies.txt
+    (2026-12-26). Hand yt-dlp a throwaway copy; the master stays."""
+    try:
+        src = Path(path)
+        dst = src.with_suffix(src.suffix + ".job")
+        shutil.copy2(src, dst)
+        return str(dst)
+    except Exception:
+        return path
+
 def _proxy_for(url: str) -> str:
     """Proxy URL for this link, or "" for direct. SITE_PROXY carries only
     PROXY_HOSTS (Instagram + adult sites blocked from the server IP);
@@ -138,17 +150,17 @@ def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', 
     if player_client:
         opts["extractor_args"]["youtube"] = {"player_client": [player_client]}
     if "instagram.com" in url and IG_COOKIES_FILE and Path(IG_COOKIES_FILE).exists():
-        opts["cookiefile"] = IG_COOKIES_FILE
+        opts["cookiefile"] = _cookie_copy(IG_COOKIES_FILE)
     elif ("x.com" in url or "twitter.com" in url) and X_COOKIES_FILE and Path(X_COOKIES_FILE).exists():
-        opts["cookiefile"] = X_COOKIES_FILE
+        opts["cookiefile"] = _cookie_copy(X_COOKIES_FILE)
     elif "youtu" in url:
         # YouTube: round-robin over the burner-account exports (2026-11-15);
         # _next_yt_cookie falls back to the single COOKIES_FILE itself.
         cookie = _next_yt_cookie()
         if cookie is not None:
-            opts["cookiefile"] = str(cookie)
+            opts["cookiefile"] = _cookie_copy(str(cookie))
     elif COOKIES_FILE and Path(COOKIES_FILE).exists():
-        opts["cookiefile"] = COOKIES_FILE
+        opts["cookiefile"] = _cookie_copy(COOKIES_FILE)
     if choice in ("audiohq", "audio", "audiolow"):
         q = {"audiohq": "320", "audio": "192", "audiolow": "48"}[choice]
         opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": q}]
@@ -609,7 +621,7 @@ def resolve_stream_match(url: str) -> str:
         opts = {"quiet": True, "no_warnings": True, "skip_download": True,
                 "extractor_args": {"youtubepot-bgutilhttp": {"base_url": [POT_BASE_URL]}}}
         if PROXY: opts["proxy"] = PROXY
-        if COOKIES_FILE and Path(COOKIES_FILE).exists(): opts["cookiefile"] = COOKIES_FILE
+        if COOKIES_FILE and Path(COOKIES_FILE).exists(): opts["cookiefile"] = _cookie_copy(COOKIES_FILE)
         if client: opts["extractor_args"]["youtube"] = {"player_client": [client]}
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:

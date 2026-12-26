@@ -89,7 +89,7 @@ def test_build_opts_youtube_rotates_and_others_unchanged():
     first = dl._build_opts("720", "j1", None, url=yt)["cookiefile"]
     second = dl._build_opts("720", "j1", None, url=yt)["cookiefile"]
     assert first != second, (first, second)
-    assert {Path(first).name, Path(second).name} == {"yt-1.txt", "yt-2.txt"}
+    assert {Path(first).name, Path(second).name} == {"yt-1.txt.job", "yt-2.txt.job"}
     # X keeps its own cookie file, generic sites keep the single fallback
     xfile = Path(_tmp) / "x.txt"
     xfile.write_text("x")
@@ -98,8 +98,8 @@ def test_build_opts_youtube_rotates_and_others_unchanged():
     orig_x, orig_c = dl.X_COOKIES_FILE, dl.COOKIES_FILE
     dl.X_COOKIES_FILE, dl.COOKIES_FILE = str(xfile), str(single)
     try:
-        assert dl._build_opts("720", "j1", None, url="https://x.com/a/status/1")["cookiefile"] == str(xfile)
-        assert dl._build_opts("720", "j1", None, url="https://example.com/v")["cookiefile"] == str(single)
+        assert dl._build_opts("720", "j1", None, url="https://x.com/a/status/1")["cookiefile"] == str(xfile) + ".job"
+        assert dl._build_opts("720", "j1", None, url="https://example.com/v")["cookiefile"] == str(single) + ".job"
     finally:
         dl.X_COOKIES_FILE, dl.COOKIES_FILE = orig_x, orig_c
 
