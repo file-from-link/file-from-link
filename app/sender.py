@@ -81,6 +81,25 @@ def _probe_video(path: Path) -> dict:
         return meta
     except Exception:
         return {}
+def _make_thumbnail(path: Path, duration: int | None = None) -> Path | None:
+    """Cover frame for sendVideo/sendAnimation. Without an explicit
+    thumbnail Telegram often shows a black/empty cover (mkv/webm,
+    moov-at-end, HDR). Bot API wants JPEG, <=200KB, <=320px side."""
+    thumb = path.with_suffix(path.suffix + ".thumb.jpg")
+    at = 1.0
+    if duration and duration > 10:
+        at = min(5.0, duration / 10)
+    try:
+        subprocess.run(["ffmpeg", "-v", "quiet", "-y", "-ss", str(at), "-i", str(path),
+                        "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "5", str(thumb)],
+                       timeout=60, check=True)
+        if thumb.exists() and 0 < thumb.stat().st_size <= 200_000:
+            return thumb
+    except Exception:
+        pass
+    try: thumb.unlink(missing_ok=True)
+    except Exception: pass
+    return None
 def _caption_kw(caption, parse_mode):
     """Caption + optional parse_mode for a send call. Plain captions
     keep the legacy 1000-char slice; HTML captions come from
@@ -97,11 +116,19 @@ def send_document_file(chat_id, path: Path, caption: str = "", parse_mode=None):
 def send_animation(chat_id, path: Path, caption: str = "", parse_mode=None, reply_markup=None):
     """Animation send: a muted looping MP4 or a real .gif file (sendAnimation)."""
     extra = _probe_video(path)
-    with path.open("rb") as f:
-        kw = {}
-        if reply_markup: kw["reply_markup"] = json.dumps(reply_markup)
-        return tg("sendAnimation", chat_id=chat_id, timeout=FILE_SEND_TIMEOUT, animation=(path.name, f), **extra,
-                  **_caption_kw(caption, parse_mode), **kw)
+    thumb = _make_thumbnail(path, extra.get("duration"))
+    try:
+        with path.open("rb") as f:
+            kw = {}
+            if reply_markup: kw["reply_markup"] = json.dumps(reply_markup)
+            if thumb: kw["thumbnail"] = (thumb.name, thumb.open("rb"))
+            try:
+                return tg("sendAnimation", chat_id=chat_id, timeout=FILE_SEND_TIMEOUT, animation=(path.name, f), **extra,
+                          **_caption_kw(caption, parse_mode), **kw)
+            finally:
+                if thumb: kw["thumbnail"][1].close()
+    finally:
+        if thumb: thumb.unlink(missing_ok=True)
 def result_file_id(resp, kind):
     """The file_id of a just-sent message, or None. Telegram puts it
     under result[video|audio|document|animation|photo].file_id; photos
@@ -163,8 +190,16 @@ def deliver(chat_id, path: Path, title: str, lang: str = 'en', direct_url: str |
         kw = {}
         btn = share_button(lang, token)
         if btn: kw["reply_markup"] = json.dumps(btn)
-        with path.open("rb") as f:
-            resp = tg(method, chat_id=chat_id, caption=caption, parse_mode="HTML", timeout=FILE_SEND_TIMEOUT, **extra, **kw, **{field:(path.name, f)})
+        thumb = _make_thumbnail(path, extra.get("duration")) if is_video else None
+        try:
+            with path.open("rb") as f:
+                if thumb: kw["thumbnail"] = (thumb.name, thumb.open("rb"))
+                try:
+                    resp = tg(method, chat_id=chat_id, caption=caption, parse_mode="HTML", timeout=FILE_SEND_TIMEOUT, **extra, **kw, **{field:(path.name, f)})
+                finally:
+                    if thumb: kw["thumbnail"][1].close()
+        finally:
+            if thumb: thumb.unlink(missing_ok=True)
         file_id = result_file_id(resp, kind)
         if token and file_id:
             try: db.attach_share_file(token, file_id, kind)
