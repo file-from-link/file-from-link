@@ -18,6 +18,8 @@ import re
 from pathlib import Path
 import httpx
 from .ig_urls import upscale_cdn_url, pick_pic_url, hd_info_url
+from .config import SITE_PROXY
+_PROXY = SITE_PROXY or None  # IG blocks the Paris IP; same route as downloads
 _UA = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15"}
 def _ig_cookie_header() -> dict:
     path = os.environ.get("IG_COOKIES_FILE", "")
@@ -36,7 +38,7 @@ def _ig_cookie_header() -> dict:
     return h
 def _get_json(url, params, headers):
     try:
-        r = httpx.get(url, params=params, headers=headers, timeout=20, follow_redirects=True)
+        r = httpx.get(url, params=params, headers=headers, timeout=20, follow_redirects=True, proxy=_PROXY)
         if r.status_code == 200: return r.json()
     except Exception:
         pass
@@ -48,7 +50,7 @@ def _fetch_pic_bytes(candidates):
         if not url or url in seen: continue
         seen.add(url)
         try:
-            img = httpx.get(url, headers=_UA, timeout=30, follow_redirects=True)
+            img = httpx.get(url, headers=_UA, timeout=30, follow_redirects=True, proxy=_PROXY)
             if img.status_code == 200 and img.content: return img.content
         except Exception:
             continue
@@ -71,7 +73,7 @@ def fetch_profile_pic(username: str) -> bytes:
     if not pic_url and cookies:
         try:
             html = httpx.get(f"https://www.instagram.com/{username}/",
-                             headers={**_UA, **cookies}, timeout=20, follow_redirects=True).text
+                             headers={**_UA, **cookies}, timeout=20, follow_redirects=True, proxy=_PROXY).text
             m = re.search(r'property="og:image" content="([^"]+)"', html)
             if m: pic_url = m.group(1).replace("&amp;", "&")
         except Exception:
