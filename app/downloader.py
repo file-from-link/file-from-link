@@ -108,7 +108,7 @@ def _next_yt_cookie() -> Path | None:
             _YT_COOKIE_CYCLE = itertools.cycle(files)
         return next(_YT_COOKIE_CYCLE)
 FALLBACK_CLIENTS = ["tv", "ios", "web_safari"]
-def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', force_best=False, proxy_override=None):
+def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', force_best=False, proxy_override=None, no_cookie=False):
     out = str(DOWNLOAD_DIR / job_id / "%(title).80s.%(ext)s")
     def hook(d):
         if on_progress and d.get("status") == "downloading":
@@ -149,7 +149,7 @@ def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', 
         opts["proxy"] = _px
     if player_client:
         opts["extractor_args"]["youtube"] = {"player_client": [player_client]}
-    if "instagram.com" in url and IG_COOKIES_FILE and Path(IG_COOKIES_FILE).exists():
+    if "instagram.com" in url and not no_cookie and IG_COOKIES_FILE and Path(IG_COOKIES_FILE).exists():
         opts["cookiefile"] = _cookie_copy(IG_COOKIES_FILE)
     elif ("x.com" in url or "twitter.com" in url) and X_COOKIES_FILE and Path(X_COOKIES_FILE).exists():
         opts["cookiefile"] = _cookie_copy(X_COOKIES_FILE)
@@ -198,8 +198,8 @@ def _fetch_subtitles(url, job_id, player_client=None):
     except Exception:
         pass
 
-def _extract_once(url, choice, job_id, on_progress, player_client=None, force_best=False, proxy_override=None):
-    opts = _build_opts(choice, job_id, on_progress, player_client, url, force_best, proxy_override)
+def _extract_once(url, choice, job_id, on_progress, player_client=None, force_best=False, proxy_override=None, no_cookie=False):
+    opts = _build_opts(choice, job_id, on_progress, player_client, url, force_best, proxy_override, no_cookie)
     with yt_dlp.YoutubeDL(opts) as ydl:
         try:
             info = ydl.extract_info(url, download=True)
@@ -442,18 +442,23 @@ def _download_ytdlp(url: str, choice: str, job_id: str, on_progress=None) -> tup
             return _download_ytdlp_once(url, choice, job_id, on_progress, force_best=True)
         # Other sites: one retry through SITE_PROXY (different exit IP)
         # before failing — direct stays the first choice for speed.
+        # Dead IG session poisons yt-dlp (redirect to home); the same
+        # reel downloads fine with no cookie via proxy (2026-12-27).
+        if "instagram.com" in url:
+            return _download_ytdlp_once(url, choice, job_id, on_progress,
+                                        force_best=False, no_cookie=True)
         if SITE_PROXY and _proxy_for(url) != SITE_PROXY:
             return _download_ytdlp_once(url, choice, job_id, on_progress,
                                         force_best=False, proxy_override=SITE_PROXY)
         raise
 
 
-def _download_ytdlp_once(url: str, choice: str, job_id: str, on_progress=None, force_best=False, proxy_override=None) -> tuple[Path, dict]:
+def _download_ytdlp_once(url: str, choice: str, job_id: str, on_progress=None, force_best=False, proxy_override=None, no_cookie=False) -> tuple[Path, dict]:
     attempts = [None] + FALLBACK_CLIENTS if "youtu" in url else [None]
     last_error = None
     for client in attempts:
         try:
-            return _extract_once(url, choice, job_id, on_progress, client, force_best, proxy_override)
+            return _extract_once(url, choice, job_id, on_progress, client, force_best, proxy_override, no_cookie)
         except yt_dlp.utils.DownloadError as e:
             last_error = e
             msg = str(e).lower()
@@ -551,6 +556,11 @@ def _probe_info(url: str) -> list:
                 infos.append(ydl.extract_info(url, download=False))
         except Exception as e:
             last_err = e; continue
+    if not infos and "instagram.com" in url:
+        # Dead session poisons the probe too; retry cookie-less.
+        opts = _build_opts("best", "probe", None, None, url, no_cookie=True)
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            infos.append(ydl.extract_info(url, download=False))
     if not infos:
         if last_err: raise last_err
         raise DownloadError("probe failed")

@@ -40,8 +40,8 @@ def test_build_opts_proxy():
 def test_proxy_retry_for_other_sites():
     calls = []
     orig = downloader._download_ytdlp_once
-    def fake(url, choice, job_id, on_progress=None, force_best=False, proxy_override=None):
-        calls.append(proxy_override)
+    def fake(url, choice, job_id, on_progress=None, force_best=False, proxy_override=None, no_cookie=False):
+        calls.append((proxy_override, no_cookie))
         if proxy_override is None:
             raise downloader.DownloadError("HTTP Error 403")
         return ("path", {"title": "ok"})
@@ -50,14 +50,14 @@ def test_proxy_retry_for_other_sites():
         path, meta = downloader._download_ytdlp(
             "https://example.com/video", "720p", "job1")
         assert meta["title"] == "ok"
-        assert calls == [None, "http://user:pass@proxy.example:8080"]
-        # Instagram already goes via proxy: no second retry
+        assert calls == [(None, False), ("http://user:pass@proxy.example:8080", False)]
+        # Instagram: one cookie-less retry (dead session poisons yt-dlp)
         calls.clear()
         try:
             downloader._download_ytdlp(
                 "https://www.instagram.com/reel/ABC/", "720p", "job1")
         except downloader.DownloadError:
             pass
-        assert calls == [None]
+        assert calls == [(None, False), (None, True)]
     finally:
         downloader._download_ytdlp_once = orig
