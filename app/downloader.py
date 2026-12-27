@@ -45,7 +45,7 @@ def _proxy_for(url: str) -> str:
         if any(host == h or host.endswith("." + h) for h in PROXY_HOSTS):
             return SITE_PROXY
     return PROXY
-BOT_WALL_MARKERS = ("not a bot", "sign in to confirm", "po token", "potoken", "needs to be reloaded", "requested format is not available")
+BOT_WALL_MARKERS = ("not a bot", "sign in to confirm", "po token", "potoken", "needs to be reloaded", "requested format is not available", "video unavailable", "content isn't available", "content isn’t available")
 _YT_SESSION_COOKIES = {"SID", "__Secure-1PSID", "__Secure-3PSID"}
 _YT_COOKIE_LOCK = threading.Lock()
 _YT_COOKIE_FILES = None  # last usable file list the cycle was built from
@@ -107,7 +107,7 @@ def _next_yt_cookie() -> Path | None:
             _YT_COOKIE_FILES = files
             _YT_COOKIE_CYCLE = itertools.cycle(files)
         return next(_YT_COOKIE_CYCLE)
-FALLBACK_CLIENTS = ["tv", "ios", "web_safari"]
+FALLBACK_CLIENTS = ["mweb", "tv", "ios", "web_safari"]  # mweb first: only client answering while Paris IP is bot-flagged (2026-12-27)
 def _build_opts(choice, job_id, on_progress, player_client=None, url: str = '', force_best=False, proxy_override=None, no_cookie=False):
     out = str(DOWNLOAD_DIR / job_id / "%(title).80s.%(ext)s")
     def hook(d):
