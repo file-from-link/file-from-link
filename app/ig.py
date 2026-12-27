@@ -78,7 +78,13 @@ def fetch_profile_pic(username: str) -> bytes:
             # from the page JSON: that is the VIEWER's own picture,
             # identical for every profile (verified 2026-12-26).
             m = re.search(r'property="og:image" content="([^"]+)"', html)
-            if m: pic_url = m.group(1).replace("&amp;", "&")
+            if m:
+                candidate = m.group(1).replace("&amp;", "&")
+                # Dead session -> redirect to home, og:image is the
+                # generic Instagram logo (static.../rsrc.php). Never
+                # send that as a profile picture (2026-12-27).
+                if "rsrc.php" not in candidate and "static.cdninstagram.com" not in candidate:
+                    pic_url = candidate
         except Exception:
             pass
     if not pic_url: raise RuntimeError("profile picture not found")
