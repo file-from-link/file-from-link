@@ -32,15 +32,16 @@ def test_no_sponsor_no_block():
     assert sponsor_block("fa") is None
     assert "اسپانسرهای ما" not in build_caption("Video", "fa")
 
-def test_block_format_open_blockquote():
+def test_block_format_design2():
     _reset()
     _set([{"name": "برنامه‌نویسی", "tagline": "اینجاییم تا با هم از برنامه‌نویسی بیشتر لذت ببریم",
            "handle": "@barnamenevisichannel", "until": time.time() + 86400},
           {"name": "دوم", "tagline": "", "handle": "@s2", "until": time.time() + 86400}])
     block = sponsor_block("fa")
-    assert block.startswith("🤝 اسپانسرهای ما")
-    assert "<blockquote>" in block and "expandable" not in block
-    assert "برنامه‌نویسی — اینجاییم" in block
+    assert block.startswith("🤝 <b>اسپانسرهای ما</b>")
+    assert "<blockquote>" not in block and "➖" in block
+    assert "🔹 <b>برنامه‌نویسی</b> — اینجاییم" in block
+    assert block.rstrip().endswith("@ai_ba_reza_tg")
     assert "@barnamenevisichannel" in block and "@s2" in block
     cap = build_caption("Video", "fa")
     assert "حمایت کاربراش" not in cap  # donation block removed 2026-12-21

@@ -60,8 +60,9 @@ def active_sponsors():
             and s.get("handle") and float(s.get("until") or 0) > now]
 
 def sponsor_block(lang):
-    """Sponsor block (HTML, open blockquote per Reza 2026-12-21):
-    header + one entry per sponsor, name — tagline / @handle.
+    """Sponsor block (HTML, design 2 chosen by Reza 2026-12-28):
+    bold header + subtitle, divider lines, one 🔹 entry per sponsor
+    (bold name — tagline / @handle or link), contact line last.
     None when no sponsor is active. Sponsor text is owner-entered
     but still escaped."""
     sponsors = active_sponsors()
@@ -69,7 +70,7 @@ def sponsor_block(lang):
         return None
     rows = []
     for s in sponsors:
-        head = html.escape(s["name"])
+        head = "🔹 <b>" + html.escape(s["name"]) + "</b>"
         if s.get("tagline"):
             head += " — " + html.escape(s["tagline"])
         handle = s["handle"]
@@ -80,8 +81,9 @@ def sponsor_block(lang):
                         + html.escape(handle) + "</a>")
         else:
             rows.append(head + "\n" + html.escape(handle))
-    return (tr(lang, "sponsor_header") + "\n<blockquote>"
-            + "\n\n".join(rows) + "</blockquote>\n\n"
+    divider = "➖" * 8
+    return (tr(lang, "sponsor_header") + "\n" + divider + "\n"
+            + "\n\n".join(rows) + "\n" + divider + "\n"
             + tr(lang, "sponsor_contact"))
 
 def support_block(lang):
