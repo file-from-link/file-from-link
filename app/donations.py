@@ -81,8 +81,8 @@ def sponsor_block(lang):
         else:
             rows.append(head + "\n" + html.escape(handle))
     return (tr(lang, "sponsor_header") + "\n<blockquote>"
-            + "\n\n".join(rows) + "\n\n" + tr(lang, "sponsor_contact")
-            + "</blockquote>")
+            + "\n\n".join(rows) + "</blockquote>\n\n"
+            + tr(lang, "sponsor_contact"))
 
 def support_block(lang):
     """Header + optional progress + collapsed address list (HTML).
