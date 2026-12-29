@@ -6,3 +6,6 @@ def test_formats():
     for k in FORMATS: assert format_selector(k)
     assert "height<=720" in format_selector("720")
     assert format_selector("???") == format_selector("best")
+def test_extract_parenthesised():
+    assert extract_urls("(see https://en.wikipedia.org/wiki/X_(disambiguation)).") == ["https://en.wikipedia.org/wiki/X_(disambiguation)"]
+    assert extract_urls("[link](https://example.com/file.zip)") == ["https://example.com/file.zip"]
