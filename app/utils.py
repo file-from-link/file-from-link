@@ -1,7 +1,19 @@
 import re
-URL_RE = re.compile(r"https?://[^\s<>()\[\]{}]+", re.I)
+URL_RE = re.compile(r"https?://[^\s<>\[\]{}]+", re.I)
+def _trim_url(url: str) -> str:
+    # Drop sentence punctuation and closing parentheses that belong to the
+    # surrounding text, e.g. "(see https://example.com/a_(b))." Keep
+    # parentheses that are balanced inside the URL itself.
+    while url:
+        if url[-1] in ".,;:!?":
+            url = url[:-1]
+        elif url[-1] == ")" and url.count(")") > url.count("("):
+            url = url[:-1]
+        else:
+            break
+    return url
 def extract_urls(text: str) -> list[str]:
-    return [u.rstrip(".,;:!?") for u in URL_RE.findall(text or "")]
+    return [_trim_url(u) for u in URL_RE.findall(text or "")]
 IMAGE_EXTS = {"jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "heic", "heif", "tif", "tiff"}
 AUDIO_EXTS = {"mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "wma", "aiff"}
 # Direct downloadable files that are neither photo nor audio: no quality
